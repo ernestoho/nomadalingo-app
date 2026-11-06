@@ -141,6 +141,26 @@ public/              PWA icons and static files
 assets/              Images and generated native brand assets
 ```
 
+## Launch documentation
+
+This repository is also the reference implementation of our Expo App Factory.
+The process, standards, and templates used for every new app live in:
+
+| File | Contents |
+| --- | --- |
+| `AGENTS.md` | Core operating rules (loaded automatically by the agent) |
+| `docs/app-launch-playbook.md` | The 12-phase launch procedure |
+| `docs/expo-development-standards.md` | Stack, structure, and coding standards |
+| `docs/asset-production-guide.md` | Icon, splash, screenshot, and store art specs |
+| `docs/app-store-submission.md` | App Store Connect procedure and API checks |
+| `docs/google-play-submission.md` | Play Console procedure (not yet exercised) |
+| `docs/quality-assurance-checklist.md` | The ten mandatory quality gates |
+| `docs/lessons-learned.md` | What actually happened in the 1.0 launch |
+| `templates/` | Per-app checklist, metadata, and screenshot brief |
+| `docs/launches/` | One progress record per app |
+
+Agent commands: `/new-app <idea>` and `/launch-status`.
+
 ## Scripts
 
 | Command | Description |
