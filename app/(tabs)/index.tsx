@@ -1,159 +1,88 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
-import { ArrowRight, CalendarDays, MessageCircle, Users } from 'lucide-react-native';
-import { Button } from 'heroui-native';
+import { CalendarDays } from 'lucide-react-native';
+
 import { AppScreen } from '@/components/AppScreen';
-import {
-  Action,
-  Copy,
-  Heading,
-  NavigationRow,
-  ProfileAvatar,
-  SectionHeading,
-  UI,
-} from '@/components/Coastal';
+import { Copy, ScreenHeading, UI } from '@/components/Coastal';
 import { EventCard } from '@/components/EventCard';
+import { EventFilters, filtersFromState, type FilterState } from '@/components/EventFilters';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { StateView } from '@/components/StateView';
-import { useAuth } from '@/lib/auth';
-import { useConversations, useEvents, useMyRsvps, useProfile } from '@/lib/data/mvp';
+import { useExploreEvents } from '@/lib/data/meetups';
 import { useI18n } from '@/lib/i18n';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 
-export default function HomeScreen() {
-  const { user } = useAuth();
+export default function ExploreScreen() {
   const { language } = useI18n();
   const es = language === 'es';
-  const profileQuery = useProfile(user?.id);
-  const eventQuery = useEvents();
-  const rsvpQuery = useMyRsvps(user?.id);
-  const chatQuery = useConversations(user?.id);
-  const { refetch: refetchProfile } = profileQuery;
-  const { refetch: refetchEvents } = eventQuery;
-  const { refetch: refetchRsvps } = rsvpQuery;
-  const { refetch: refetchChats } = chatQuery;
-  const refresh = useCallback(
-    () => Promise.all([refetchProfile(), refetchEvents(), refetchRsvps(), refetchChats()]),
-    [refetchProfile, refetchEvents, refetchRsvps, refetchChats],
+  const [filters, setFilters] = useState<FilterState>({ window: 'week' });
+  const query = useExploreEvents(filtersFromState(filters));
+  useRefreshOnFocus(query.refetch);
+
+  const reset = useCallback(() => setFilters({ window: 'week' }), []);
+  const hasFilters = Boolean(
+    filters.area || filters.format || filters.level || filters.language,
   );
-  useRefreshOnFocus(refresh);
-  const profile = profileQuery.data;
-  const nextRsvp = (eventQuery.data || []).find((event) =>
-    (rsvpQuery.data || []).some((rsvp) => rsvp.event_id === event.id),
-  );
-  const error = eventQuery.error || rsvpQuery.error || chatQuery.error || profileQuery.error;
-  const loading =
-    eventQuery.isLoading || rsvpQuery.isLoading || chatQuery.isLoading || profileQuery.isLoading;
-  const count = chatQuery.data?.length || 0;
+
   return (
-    <AppScreen onRefresh={() => void refresh()} refreshing={eventQuery.isRefetching}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <Button
-          isIconOnly
-          variant="ghost"
-          accessibilityLabel={es ? 'Tu perfil' : 'Your profile'}
-          onPress={() => router.push('/(tabs)/profile')}
-          style={{ width: 56, height: 56, borderRadius: 28 }}
-        >
-          <ProfileAvatar name={profile?.display_name || 'Nómada'} id={user?.id} size={52} />
-        </Button>
-        <Heading size={27} style={{ flex: 1 }}>
-          {profile?.display_name
-            ? `${es ? 'Hola' : 'Hi'}, ${profile.display_name}`
-            : es
-              ? 'Hola, Nómada'
-              : 'Hi, Nomad'}
-        </Heading>
-        <LanguageToggle />
-      </View>
-      <View style={{ backgroundColor: UI.ink, borderRadius: 30, padding: 26, gap: 24 }}>
-        <View style={{ gap: 16 }}>
-          <View
-            style={{
-              alignSelf: 'flex-start',
-              backgroundColor: UI.coral,
-              borderRadius: 18,
-              borderBottomLeftRadius: 4,
-              paddingHorizontal: 20,
-              paddingVertical: 9,
-            }}
-          >
-            <Heading size={27}>Hola.</Heading>
-          </View>
-          <View
-            style={{
-              alignSelf: 'flex-end',
-              backgroundColor: UI.tealLight,
-              borderRadius: 18,
-              borderBottomRightRadius: 4,
-              paddingHorizontal: 20,
-              paddingVertical: 9,
-            }}
-          >
-            <Heading size={27}>Hello.</Heading>
-          </View>
+    <AppScreen
+      refreshing={query.isRefetching}
+      onRefresh={() => void query.refetch()}
+      action={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Copy bold size={13} style={{ color: UI.tealDarker, flex: 1 }}>
+            Punta Cana
+          </Copy>
+          <LanguageToggle />
         </View>
-        <Heading light size={35}>
-          {es ? 'El próximo coro\nempieza contigo.' : 'Your next connection\nstarts here.'}
-        </Heading>
-        <Action
-          secondary
-          icon={ArrowRight}
-          label={es ? 'Conoce a la comunidad' : 'Meet the community'}
-          onPress={() => router.push('/(tabs)/people')}
-        />
-      </View>
-      {loading || error ? (
+      }
+    >
+      <ScreenHeading title={es ? 'Esta semana\nen Punta Cana' : 'This week\nin Punta Cana'} />
+
+      <EventFilters value={filters} onChange={setFilters} language={language} />
+
+      {query.isLoading || query.error ? (
         <StateView
-          loading={loading}
-          error={Boolean(error)}
-          message={error?.message || (es ? 'Cargando tu comunidad…' : 'Loading your community…')}
+          loading={query.isLoading}
+          error={Boolean(query.error)}
+          icon={CalendarDays}
+          message={
+            query.error?.message ||
+            (es ? 'Cargando los encuentros…' : 'Loading the meetups…')
+          }
           actionLabel={es ? 'Reintentar' : 'Retry'}
-          onAction={() => void refresh()}
+          onAction={() => void query.refetch()}
         />
+      ) : query.data && query.data.length > 0 ? (
+        <View style={{ gap: 16 }}>
+          <Copy muted size={13}>
+            {es
+              ? `${query.data.length} ${query.data.length === 1 ? 'encuentro' : 'encuentros'}`
+              : `${query.data.length} ${query.data.length === 1 ? 'meetup' : 'meetups'}`}
+          </Copy>
+          {query.data.map((event) => (
+            <EventCard key={event.id} event={event} language={language} />
+          ))}
+        </View>
       ) : (
-        <>
-          <SectionHeading
-            title={es ? 'Tu próximo encuentro' : 'Your next meetup'}
-            action={es ? 'Eventos' : 'Events'}
-            onPress={() => router.push('/(tabs)/events')}
+        <View style={{ gap: 16 }}>
+          <StateView
+            icon={CalendarDays}
+            message={
+              hasFilters
+                ? es
+                  ? 'No hay encuentros con estos filtros. Prueba con otra zona o formato.'
+                  : 'No meetups match these filters. Try another area or format.'
+                : es
+                  ? 'Todavía no hay encuentros publicados. Vuelve pronto.'
+                  : 'No meetups published yet. Check back soon.'
+            }
+            actionLabel={
+              hasFilters ? (es ? 'Quitar filtros' : 'Clear filters') : es ? 'Actualizar' : 'Refresh'
+            }
+            onAction={hasFilters ? reset : () => void query.refetch()}
           />
-          {nextRsvp ? (
-            <EventCard event={nextRsvp} language={language} />
-          ) : (
-            <View style={{ gap: 16, padding: 22, borderRadius: 26, backgroundColor: UI.surface }}>
-              <CalendarDays size={30} color={UI.tealDarker} />
-              <Copy muted>
-                {es
-                  ? 'Encuentra un encuentro y reserva tu lugar.'
-                  : 'Find a meetup and save your spot.'}
-              </Copy>
-              <Action
-                label={es ? 'Explorar eventos' : 'Browse events'}
-                onPress={() => router.push('/(tabs)/events')}
-              />
-            </View>
-          )}
-          <View style={{ gap: 4 }}>
-            <SectionHeading title={es ? 'Sigue conversando' : 'Keep talking'} />
-            <NavigationRow
-              icon={MessageCircle}
-              title={es ? 'Tus conversaciones' : 'Your conversations'}
-              description={
-                count
-                  ? `${count} ${es ? (count === 1 ? 'conversación' : 'conversaciones') : count === 1 ? 'conversation' : 'conversations'}`
-                  : undefined
-              }
-              onPress={() => router.push('/(tabs)/inbox')}
-            />
-            <NavigationRow
-              icon={Users}
-              title={es ? 'Encuentra con quién practicar' : 'Find someone to practice with'}
-              onPress={() => router.push('/(tabs)/people')}
-            />
-          </View>
-        </>
+        </View>
       )}
     </AppScreen>
   );

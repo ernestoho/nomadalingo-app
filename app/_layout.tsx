@@ -107,7 +107,10 @@ export default function RootLayout() {
                   <Stack.Screen name="index" />
                   <Stack.Screen name="(auth)" />
                   <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="e/[slug]" />
                   <Stack.Screen name="event/[id]" />
+                  <Stack.Screen name="event-met/[id]" />
+                  <Stack.Screen name="people/index" />
                   <Stack.Screen name="person/[id]" />
                   <Stack.Screen name="chat/[id]" />
                   <Stack.Screen name="settings/index" />

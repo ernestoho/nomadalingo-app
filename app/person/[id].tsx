@@ -48,7 +48,7 @@ function PersonDetail({ id }: { id: string }) {
         });
       setConfirm(null);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      if (kind === 'block') router.replace('/(tabs)/people');
+      if (kind === 'block') router.replace('/people');
       else
         setSuccess(
           kind === 'chat'
@@ -75,7 +75,7 @@ function PersonDetail({ id }: { id: string }) {
     <AppScreen topInset={false}>
       <RouteHeader
         title={es ? 'Perfil' : 'Profile'}
-        fallback="/(tabs)/people"
+        fallback="/people"
         fallbackLabel={es ? 'Ver personas' : 'Browse people'}
       />
       {isLoading || error || !profile ? (
@@ -87,7 +87,7 @@ function PersonDetail({ id }: { id: string }) {
           actionLabel={
             error ? (es ? 'Reintentar' : 'Retry') : es ? 'Ver personas' : 'Browse people'
           }
-          onAction={() => (error ? void refetch() : router.replace('/(tabs)/people'))}
+          onAction={() => (error ? void refetch() : router.replace('/people'))}
         />
       ) : (
         <>

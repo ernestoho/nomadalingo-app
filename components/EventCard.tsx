@@ -2,20 +2,40 @@ import { View } from 'react-native';
 import { PressableFeedback } from 'heroui-native';
 import { ArrowUpRight, MapPin, Users } from 'lucide-react-native';
 import { router } from 'expo-router';
-import { Copy, Heading, UI } from '@/components/Coastal';
-import type { Event } from '@/lib/data/mvp';
 
-export function EventCard({ event, language }: { event: Event; language: 'es' | 'en' }) {
+import { Copy, Heading, UI } from '@/components/Coastal';
+import { StatusPill, type SeatPillState } from '@/components/StatusPill';
+import type { EventListing } from '@/lib/data/meetups';
+import type { AppLanguage } from '@/lib/i18n';
+import { formatLabel, languagesLabel, levelLabel } from '@/lib/labels';
+import { eventDay, eventMonth, eventTime, formatCostDop } from '@/lib/time';
+
+export function EventCard({
+  event,
+  language,
+  state,
+  detail,
+}: {
+  event: EventListing;
+  language: AppLanguage;
+  state?: SeatPillState;
+  detail?: string;
+}) {
   const es = language === 'es';
-  const date = new Date(event.starts_at);
+  const startsAt = new Date(event.starts_at);
+  const venueName = event.venue?.name || event.location_name;
+  const area = event.venue?.area || event.area;
+  const seatsLeft = Math.max(event.capacity - event.rsvp_count, 0);
+  const isFull = seatsLeft === 0;
+
   return (
     <PressableFeedback
       onPress={() => router.push({ pathname: '/event/[id]', params: { id: event.id } })}
       accessibilityRole="button"
-      accessibilityLabel={es ? event.title_es : event.title_en}
+      accessibilityLabel={`${es ? event.title_es : event.title_en}, ${area}`}
       style={{ borderRadius: 26 }}
     >
-      <View style={{ padding: 22, borderRadius: 26, backgroundColor: UI.surface, gap: 20 }}>
+      <View style={{ padding: 22, borderRadius: 26, backgroundColor: UI.surface, gap: 18 }}>
         <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
           <View
             style={{
@@ -26,31 +46,39 @@ export function EventCard({ event, language }: { event: Event; language: 'es' | 
               minWidth: 66,
             }}
           >
-            <Heading size={28}>{date.getDate()}</Heading>
+            <Heading size={28}>{eventDay(startsAt, language)}</Heading>
             <Copy bold size={12}>
-              {date.toLocaleDateString(es ? 'es-DO' : 'en-US', { month: 'short' })}
+              {eventMonth(startsAt, language)}
             </Copy>
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <Copy bold size={13} style={{ color: UI.tealDarker }}>
-              {event.area}
+              {area || (es ? 'Punta Cana' : 'Punta Cana')}
             </Copy>
             <Copy muted size={13}>
-              {date.toLocaleTimeString(es ? 'es-DO' : 'en-US', {
-                hour: 'numeric',
-                minute: '2-digit',
-              })}
+              {eventTime(startsAt, language)} · {formatLabel(event.format, language)}
             </Copy>
           </View>
           <ArrowUpRight size={22} color={UI.tealDarker} />
         </View>
+
         <Heading size={25}>{es ? event.title_es : event.title_en}</Heading>
+
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <MapPin size={17} color={UI.muted} />
-          <Copy muted size={14} style={{ flex: 1 }}>
-            {event.location_name}
+          <Copy muted size={14} style={{ flex: 1 }} lines={1}>
+            {venueName}
           </Copy>
         </View>
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Meta label={levelLabel(event.level, language)} />
+          <Meta label={languagesLabel(event.languages, language)} />
+          <Meta label={formatCostDop(event.cost_dop, language)} />
+        </View>
+
+        {state ? <StatusPill state={state} language={language} detail={detail} /> : null}
+
         <View
           style={{
             borderTopWidth: 1,
@@ -61,15 +89,35 @@ export function EventCard({ event, language }: { event: Event; language: 'es' | 
             gap: 8,
           }}
         >
-          <Users size={17} color={UI.tealDarker} />
-          <Copy size={13} bold>
-            {event.rsvp_count}/{event.capacity}
-          </Copy>
-          <Copy muted size={13}>
-            {es ? 'lugares reservados' : 'spots reserved'}
+          <Users size={17} color={isFull ? UI.muted : UI.tealDarker} />
+          <Copy size={13} bold muted={isFull}>
+            {isFull
+              ? es
+                ? 'Completo · lista de espera abierta'
+                : 'Full · waitlist open'
+              : es
+                ? `${seatsLeft} ${seatsLeft === 1 ? 'lugar libre' : 'lugares libres'}`
+                : `${seatsLeft} ${seatsLeft === 1 ? 'spot left' : 'spots left'}`}
           </Copy>
         </View>
       </View>
     </PressableFeedback>
+  );
+}
+
+function Meta({ label }: { label: string }) {
+  return (
+    <View
+      style={{
+        backgroundColor: '#F1F5F5',
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+      }}
+    >
+      <Copy size={12} bold style={{ color: UI.inkSecondary }}>
+        {label}
+      </Copy>
+    </View>
   );
 }

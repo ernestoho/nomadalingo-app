@@ -13,6 +13,7 @@ import {
   UI,
   layout,
 } from '@/components/Coastal';
+import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
 import { usePeople } from '@/lib/data/mvp';
@@ -46,7 +47,7 @@ export default function PeopleScreen() {
       keyboardDismissMode="on-drag"
       contentContainerStyle={[
         layout.content,
-        { paddingTop: insets.top + 22, paddingBottom: insets.bottom + 32 },
+        { paddingTop: 22, paddingBottom: insets.bottom + 32 },
       ]}
       data={error ? [] : people}
       keyExtractor={(item) => item.id}
@@ -55,6 +56,11 @@ export default function PeopleScreen() {
       ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
       ListHeaderComponent={
         <View style={{ gap: 22, paddingBottom: 24 }}>
+          <RouteHeader
+            title={es ? 'Personas' : 'People'}
+            fallback="/(tabs)/inbox"
+            fallbackLabel={es ? 'Mensajes' : 'Messages'}
+          />
           <ScreenHeading title={es ? 'Tu próximo\n“hola”.' : 'Your next\n“hello”.'} />
           <View
             style={{

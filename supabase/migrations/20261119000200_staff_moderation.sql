@@ -804,11 +804,16 @@ revoke execute on function public.log_audit(text, text, uuid, jsonb) from public
 revoke execute on function public.guard_profile_moderation() from public, anon, authenticated;
 revoke execute on function public.is_suspended(uuid) from public, anon, authenticated;
 revoke execute on function public.can_manage_event(uuid) from public, anon, authenticated;
-revoke execute on function public.can_view_event_roster(uuid) from public, anon, authenticated;
 revoke execute on function public.can_moderate() from public, anon, authenticated;
-revoke execute on function public.is_staff() from public, anon, authenticated;
-revoke execute on function public.is_owner() from public, anon, authenticated;
 revoke execute on function public.has_staff_role(public.staff_role) from public, anon, authenticated;
+
+-- These three stay executable by `authenticated` on purpose: row level security
+-- policies are evaluated as the querying user, so a policy that calls them would
+-- fail with "permission denied for function" if they were revoked. They only
+-- reveal the caller's own permissions, never another member's data.
+grant execute on function public.can_view_event_roster(uuid) to authenticated;
+grant execute on function public.is_staff() to authenticated;
+grant execute on function public.is_owner() to authenticated;
 
 grant execute on function public.grant_staff_role(uuid, public.staff_role) to authenticated;
 grant execute on function public.revoke_staff_role(uuid, public.staff_role) to authenticated;

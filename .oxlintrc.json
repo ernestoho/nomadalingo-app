@@ -64,6 +64,7 @@
     "node_modules",
     "android/app/build",
     "uniwind-types.d.ts",
+    "lib/database.types.ts",
     "supabase/functions"
   ],
   "overrides": [

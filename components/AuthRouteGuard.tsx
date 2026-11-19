@@ -6,7 +6,15 @@ import { useI18n } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import { useProfile } from '@/lib/data/mvp';
 
-const PRIVATE_ROUTE_ROOTS = new Set(['(tabs)', 'chat', 'event', 'person', 'settings']);
+const PRIVATE_ROUTE_ROOTS = new Set([
+  '(tabs)',
+  'chat',
+  'event',
+  'event-met',
+  'people',
+  'person',
+  'settings',
+]);
 
 export function AuthRouteGuard({ children }: PropsWithChildren) {
   const segments = useSegments() as string[];

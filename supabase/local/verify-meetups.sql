@@ -339,6 +339,53 @@ begin
 end
 $$;
 
+-- Row level security is evaluated as the calling user, so every predicate a
+-- policy references must be executable by `authenticated`. Reading the roster
+-- tables directly is exactly what a missing grant would break.
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  rsvps integer;
+  mine integer;
+  staff_rows integer;
+begin
+  select count(*) into rsvps
+    from public.event_rsvps where event_id = 'cccccccc-0000-0000-0000-000000000001';
+  if rsvps < 1 then
+    raise exception 'FAIL: the host cannot read event_rsvps through RLS';
+  end if;
+
+  select count(*) into staff_rows from public.staff_roles;
+  if staff_rows < 1 then
+    raise exception 'FAIL: staff cannot read their own staff_roles rows';
+  end if;
+
+  select count(*) into mine
+    from public.event_attendance where event_id = 'cccccccc-0000-0000-0000-000000000001';
+  if mine < 0 then
+    raise exception 'FAIL: unreachable';
+  end if;
+end
+$$;
+reset role;
+
+-- A member reading the same table sees only their own row, not the roster.
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  visible integer;
+begin
+  select count(*) into visible
+    from public.event_rsvps where event_id = 'cccccccc-0000-0000-0000-000000000001';
+  if visible <> 1 then
+    raise exception 'FAIL: a member saw % RSVPs on an event, expected only their own', visible;
+  end if;
+end
+$$;
+reset role;
+
 -- Host check-in of a walk-in creates attendance and an RSVP.
 select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
 select public.check_in_attendee(

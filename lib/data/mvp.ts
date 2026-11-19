@@ -10,7 +10,7 @@ export type ChatRequest = Tables<'chat_requests'>;
 export type Conversation = Tables<'conversations'>;
 export type Message = Tables<'messages'>;
 
-function throwIfError(error: { message: string; code?: string } | null) {
+export function throwIfError(error: { message: string; code?: string } | null) {
   if (!error) return;
   // A CHECK constraint rejected the text: it broke the community guidelines.
   if (error.code === CHECK_VIOLATION) throw new ContentBlockedError();

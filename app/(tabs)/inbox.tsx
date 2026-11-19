@@ -144,7 +144,7 @@ export default function InboxScreen() {
                   : 'Find someone and start a conversation.'
             }
             actionLabel={es ? 'Conocer personas' : 'Meet people'}
-            onAction={() => router.push('/(tabs)/people')}
+            onAction={() => router.push('/people')}
           />
         )
       }

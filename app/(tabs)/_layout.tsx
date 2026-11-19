@@ -1,4 +1,4 @@
-import { CalendarDays, Home, Languages, MessageCircle, UserRound } from 'lucide-react-native';
+import { CalendarCheck, Compass, MessageCircle, UserRound } from 'lucide-react-native';
 import { Redirect, Tabs } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useThemeColor } from 'heroui-native';
@@ -59,28 +59,21 @@ export default function TabLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: es ? 'Inicio' : 'Home',
-            tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
+            title: es ? 'Explorar' : 'Explore',
+            tabBarIcon: ({ color, size }) => <Compass color={color} size={size} />,
           }}
         />
         <Tabs.Screen
-          name="events"
+          name="my-events"
           options={{
-            title: es ? 'Eventos' : 'Events',
-            tabBarIcon: ({ color, size }) => <CalendarDays color={color} size={size} />,
-          }}
-        />
-        <Tabs.Screen
-          name="people"
-          options={{
-            title: es ? 'Personas' : 'People',
-            tabBarIcon: ({ color, size }) => <Languages color={color} size={size} />,
+            title: es ? 'Mis eventos' : 'My events',
+            tabBarIcon: ({ color, size }) => <CalendarCheck color={color} size={size} />,
           }}
         />
         <Tabs.Screen
           name="inbox"
           options={{
-            title: 'Inbox',
+            title: es ? 'Mensajes' : 'Messages',
             tabBarIcon: ({ color, size }) => <MessageCircle color={color} size={size} />,
           }}
         />
