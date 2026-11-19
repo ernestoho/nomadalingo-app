@@ -1,0 +1,357 @@
+# Launch Checklist — `NómadaLingo 2.0 (meetups)`
+
+> Source of truth for the 2.0 release. Update after every phase and every gate
+> change. Read `docs/app-launch-playbook.md` before acting on any phase.
+
+| Field | Value |
+| --- | --- |
+| App name | NómadaLingo |
+| Slug / repo | `nomadalingoapp` / `nomadalingo-main` |
+| Bundle ID (iOS) | `com.ernestoho.nomadalingo` |
+| Package name (Android) | `com.ernestoho.nomadalingo` |
+| Platforms | iOS / Android / Web (+ staff dashboard on web) |
+| Store locales | en-US, es-ES |
+| Business model | free; reservations free in-app at launch (no ticketing) |
+| Owner | ernestoho |
+| Started | 2026-11-18 |
+| Target release | 2.0.0 |
+| Current phase | 1 |
+
+---
+
+## Incident record — live auth outage, 2026-11-18
+
+| Field | Value |
+| --- | --- |
+| Reported | 2026-11-18 — "the auth is giving an error" |
+| Symptom | Sign-in, RSVP, messaging all fail on the live iOS build and the live web app |
+| Diagnosis | Supabase project `ccbxqpsxfgqqrwpkofba` (nomadalingo, us-east-1) is `INACTIVE`. `ccbxqpsxfgqqrwpkofba.supabase.co` returns NXDOMAIN; `/auth/v1/health` and `/rest/v1/` both `http=000`. Live web root still `200`. |
+| Cause | Free-plan inactivity pause. Not a code regression: nothing from the repo is deployed beyond commit `722ce01`, and the 1.0 build is unchanged. |
+| Blast radius | Every authenticated flow for every live user. Public welcome screen still renders. |
+| Restore attempt | `restore_project` → `ForbiddenException`: "ernestoho (2 project limit) … delete, pause or upgrade one or more of these projects." |
+| Remedy (owner) | Either upgrade org `AGIST` to Pro, or free a free-plan slot. `larosa-app` (`jqqdwlgqwjxfeezhhivq`, us-east-1, `ACTIVE_HEALTHY`) is the only other project in the org; pausing it is a production change to a different app and requires explicit approval. |
+| Data risk | Paused projects are retained, but Supabase can eventually reclaim them. Restore is the time-critical step; row counts must be verified immediately after. |
+| Status | BLOCKED — awaiting owner action |
+
+---
+
+## Product brief
+
+**One-line pitch:** NómadaLingo is the Punta Cana community calendar — find the
+language exchange, cowork session or sunset networking event worth your
+evening, reserve a seat, show up, and stay in touch with the people you met.
+
+**Target audience:** English- and Spanish-speaking remote workers, new arrivals
+and long-stay residents in Punta Cana (Bávaro, Cap Cana, Punta Cana Village,
+Uvero Alto), plus the staff and volunteer hosts who run the community's events.
+
+**Core loop** (first 60 seconds): open to *This week in Punta Cana* → preview a
+public event page without signing in → sign in to reserve a seat (or join the
+waitlist) → get a confirmation with venue notes and directions → check in with
+the host on arrival → after the event, opt in and send a message request to
+someone you met.
+
+**Screen inventory (member app, 4 tabs):**
+
+| Screen | Purpose | Data source |
+| --- | --- | --- |
+| Explore (tab) | "This week in Punta Cana"; filter by date, area, format, language, level | `events` + series + venue |
+| Event detail / public page | Bilingual listing, venue + map pin, cost in DOP, what to expect alone; shareable slug, viewable pre-auth | `events`, `venues`, `event_series` |
+| RSVP sheet | Reserve, join waitlist, cancel; shows position and state | `join_event`, `leave_waitlist`, `cancel_event_rsvp` |
+| My Events (tab) | Upcoming / waitlisted / past; calendar + directions; venue notes | `event_rsvps`, `event_attendance` |
+| Messages (tab) | Message requests + conversations; recipient opens the conversation | `chat_requests`, `conversations`, `messages` |
+| Event attendees (post-event) | Opt-in discoverability, "people you met", send request | `event_attendance`, `event_optins` |
+| Profile (tab) | Languages spoken / practising, level, comfort level, area, notification prefs | `profiles`, `profile_languages` |
+| Onboarding | Language pair, level, comfort level, home area | `profiles` |
+| Settings | Language switch (ES/EN), privacy, support, terms, delete account | existing 1.0 screens |
+
+**Screen inventory (staff dashboard, web):** Overview (default: upcoming events,
+seats filled, waitlists, unresolved reports) · Events & venues (draft / preview /
+publish / duplicate / reschedule / cancel, series + single-date edit) ·
+Attendees (roster, check-in, walk-ins) · Communications (audience update,
+ES/EN preview, delivery status, automated confirmations/reminders/promotions) ·
+Members & moderation (search, status, reports, warnings/suspensions) ·
+Roles & reporting.
+
+**Auth model:** email one-time code + Sign in with Apple (existing 1.0 flow).
+Public event pages readable without a session; everything else authenticated.
+Staff dashboard requires a staff role, not just `is_admin`.
+
+**Backend:** Supabase (Postgres + RLS + Edge Functions), project
+`ccbxqpsxfgqqrwpkofba`. Schema evolves by migration from the 1.0 baseline; no
+destructive rewrite.
+
+**Monetization:** none at launch. Reservations are free; venue minimums are
+informational copy only, labelled in DOP.
+
+**Safety / UGC surface:** report (profiles, messages, events), block, server-side
+content filter (`has_blocked_terms`), message-request consent, moderator queue
+with evidence, warnings and suspensions, EULA + privacy policy.
+
+**Languages:** interface ES (Dominican Spanish) and EN, independent of event
+session languages. All times rendered in `America/Santo_Domingo`; money in DOP.
+
+**Brand direction:** keep the 1.0 warm cream palette (`#FDF8F1`) and existing
+type scale; extend tokens for event cards, status pills (confirmed / waitlisted /
+checked-in) and the dashboard.
+
+---
+
+## Launch scope and the open policy decision
+
+In scope: one Punta Cana community, staff-approved hosts, Spanish and English,
+free in-app reservations, one calendar, public shareable event pages, waitlists,
+host check-in, post-event introductions, and the staff dashboard.
+
+**Open decision (owner):** do public events and private club events coexist at
+launch? If invite-only or premium club gatherings ship in 2.0, the event model
+must carry visibility (`public` / `unlisted` / `invite_only`) and eligibility
+(approved-member flag) from the first migration — retrofitting visibility later
+means reworking every RLS policy and every listing query.
+
+Recommended: launch public-only, but model `visibility` now with a single
+`public` value, so the later private tier is a policy change rather than a
+schema rewrite.
+
+---
+
+## Phase 1 inventory — reuse / extend / new
+
+Verified against the 1.0 migrations on `main` (live DB cannot be queried while
+paused; row counts and applied-migration state are re-verified at restore).
+
+| Launch feature | Status | Basis |
+| --- | --- | --- |
+| Bilingual event copy, venue, area, capacity, publish flag | **reuse** | `events` (`title_es/en`, `description_es/en`, `location_name`, `area`, `capacity`, `published`) |
+| RSVP with server-enforced capacity | **reuse** | `join_event()` — `select … for update`, `event_full`, `event_not_found`, `event_finished` |
+| Cancel RSVP | **reuse** | `cancel_event_rsvp()` + `sync_rsvp_count` |
+| Attendee visibility with languages | **reuse** | `event_attendees()`, `profiles`, `can_view_profile` |
+| Message requests, recipient-controlled | **reuse** | `chat_requests` + `create/accept/decline/cancel_chat_request` |
+| Block / report / content filter / admin | **reuse** | `blocks`, `reports`, `has_blocked_terms`, `is_admin` |
+| Email OTP + Apple sign-in, onboarding, delete account | **reuse** | 1.0 auth + settings screens |
+| Event discovery filters (date, area, format, language, level) | **extend** | `events` needs `format`, `level`, `language_pair`; list screen needs filter state + URL params |
+| Structured venue + map pin + venue notes | **extend** | split `location_name` into a `venues` table (name, area, address, lat/lng, parking/accessibility/gated notes) |
+| Cost / venue minimum in DOP | **extend** | `events.cost_dop`, `cost_note_es/en` |
+| Shareable public event page (pre-auth) | **extend** | `app/event/[id].tsx` + `public_slug`; RLS policy for anon read of published rows |
+| My Events (upcoming / waitlisted / past) | **extend** | `app/(tabs)/events.tsx` split into Explore + My Events |
+| Host check-in | **extend** | `check_in_event()` exists for self check-in; needs staff check-in of others + `attendance` states |
+| Waitlist + first-come promotion | **new** | `event_waitlist`, `join_waitlist`, `leave_waitlist`, promotion on cancel/capacity increase |
+| Recurring series, single-date edits | **new** | `event_series`, `series_occurrence`; occurrence owns capacity/attendance/cancel |
+| Automated confirmations, reminders, waitlist promotions | **new** | Edge Function + `notification_outbox`; delivery status |
+| Post-event opt-in discoverability | **new** | `event_optins` + attendee-scoped visibility |
+| Staff roles beyond `is_admin` | **new** | `staff_roles` (owner / organizer / host / moderator) + `has_staff_role()` |
+| Audit log of privileged actions | **new** | `audit_log` written by privileged RPCs |
+| Staff dashboard (all areas) | **new** | Expo Router web routes under `/admin`, desktop + mobile check-in |
+| Pilot reporting (check-ins, conversion, repeat, introductions) | **new** | SQL views over attendance + opt-ins |
+| Gamification (XP, streaks, leagues, duels, lessons) | **out of scope** | Archived on branch `archive/gamified-v2` (`c9bd21b`); never applied to production |
+
+**Data preservation:** no table is dropped or renamed in place. 1.0 rows keep
+their identity; new columns are additive with defaults, new tables are additive,
+and `events.location_name` is backfilled into `venues` before any read path
+switches. Accounts, RSVPs, conversations and reports survive untouched.
+
+---
+
+## Schema deltas (2.0)
+
+| Object | Change | Why |
+| --- | --- | --- |
+| `venues` | new table: name, area, address, lat, lng, parking/accessibility/gated notes (ES/EN) | map pin, practical arrival notes |
+| `events` | add `venue_id`, `format`, `level`, `language_pair`, `cost_dop`, `cost_note_es/en`, `public_slug`, `visibility` (`public` at launch), `series_id` | listing fields, share links, series |
+| `event_series` | new: title ES/EN, format, default capacity, cadence, host | recurring programme |
+| `event_waitlist` | new: `(event_id, user_id, created_at)`, unique per user | first-come-first-served queue |
+| `join_waitlist` / `leave_waitlist` | new RPCs; promotion inside `cancel_event_rsvp` and capacity increase | queue integrity under concurrency |
+| `event_attendance` | new: `rsvp_id`, `checked_in_at`, `checked_in_by`, `method` (`host` / `self` / `walk_in`) | check-in + pilot metrics |
+| `event_optins` | new: `(event_id, user_id, discoverable)` | post-event introductions |
+| `staff_roles` | new: `(user_id, role, granted_by)` | owner / organizer / host / moderator |
+| `audit_log` | new: actor, action, target, before/after, at | privileged-action trail |
+| `notification_outbox` | new: template, audience, locale, state, sent_at, error | confirmations, reminders, promotions, delivery status |
+| `profiles` | add `comfort_level`, `home_area`, `languages` kept in existing columns | table placement and matching |
+| `reports` | add `event_id`, `evidence` jsonb, `resolution` | moderation with evidence |
+
+Constraints that must be enforced in the database, not the client: capacity
+(`join_event` under row lock), one RSVP *or* one waitlist entry per member per
+event, promotion is FIFO and idempotent, check-in only for that event's roster,
+and every privileged write requires the matching staff role.
+
+---
+
+## Permission model (RLS)
+
+| Surface | Rule |
+| --- | --- |
+| Public event page | anon + authenticated may read `published` events with `visibility = 'public'`; no attendee identities |
+| Event roster | assigned host, organizer of that series, owner, moderator (moderation scope only) |
+| RSVP / waitlist writes | authenticated member, own rows only, through RPCs (never direct table writes) |
+| Attendance writes | host/organizer/owner for that event; self check-in allowed with the event's code |
+| Post-event opt-in | member only; visibility limited to attendees of that event who also opted in |
+| Message requests | recipient decides; blocking ends the channel both directions |
+| Staff actions | role-scoped, each write logged to `audit_log` |
+| Member search / suspensions | moderator, owner only |
+
+---
+
+## Notification strategy
+
+Automated, bilingual, localized per member's interface language, times in
+`America/Santo_Domingo`:
+
+1. RSVP confirmation (with venue notes, directions, calendar link).
+2. Reminder 24 h before, and 2 h before for same-day changes.
+3. Waitlist promotion with a hold window; expiry returns the seat to the queue.
+4. Venue change / reschedule / cancellation to the affected audience only.
+5. Post-event: opt-in prompt and introduction notifications.
+
+Every send is written to `notification_outbox` so the dashboard can show delivery
+state, and so a failed send is visible rather than silent.
+
+---
+
+## Dashboard IA
+
+| Area | Launch capability |
+| --- | --- |
+| Overview | default: upcoming events, seats filled vs capacity, waitlist depth, unresolved reports |
+| Events & venues | draft, preview, publish, duplicate, reschedule, cancel; bilingual copy, languages, levels, capacity, host, venue notes; create series, edit a single occurrence |
+| Attendees | confirmed + waitlisted, check-in, walk-ins, per-event attendance; roster limited to assigned hosts and authorized staff |
+| Communications | audience update with ES/EN preview, delivery status, automated confirmations/reminders/promotions |
+| Members & moderation | search, account status, reports with evidence, warnings, suspensions |
+| Roles & reporting | owner manages roles/settings; organizer scoped to assigned events; host gets check-in; moderator gets reports; privileged actions logged; RSVPs, check-ins, repeat attendance by series |
+
+Desktop-first layout, mobile-first check-in: the check-in roster is a single
+column of large targets usable one-handed at a venue door.
+
+---
+
+## Required test cases (must pass before Gate 7)
+
+1. **Final-seat race** — two members RSVP for the last seat concurrently: exactly
+   one is confirmed, the other lands on the waitlist, `rsvp_count` never exceeds
+   capacity.
+2. **Waitlist promotion** — a confirmed member cancels: the first waitlisted
+   member is promoted atomically, the promoted member is notified, and a
+   concurrent second cancellation cannot double-promote.
+3. **Single-date edit in a series** — rescheduling one occurrence changes only
+   that occurrence's time/venue; sibling dates, capacity and attendance are
+   untouched.
+4. **Block after a message request** — after a request exists, blocking closes
+   the channel both directions, hides the profile, and prevents new requests.
+
+---
+
+## Pilot success metrics
+
+Primary: unique weekly check-ins. Paired: first-RSVP-to-check-in conversion,
+30-day repeat attendance, accepted post-event introductions. All four broken
+down by event format and by session language. Instrumented from
+`event_attendance` + `event_optins` + `chat_requests`, surfaced as dashboard
+reporting, so the team can decide which sessions to repeat.
+
+---
+
+## Build sequence
+
+| Phase | Deliverable | Ready when |
+| --- | --- | --- |
+| 1. Verify what exists | restore DB, verify data, walk the signed-in app, inventory code and backend | every launch feature marked reuse / extend / new, with a data-preservation plan (this document) |
+| 2. Staff-led pilot | bilingual discovery, share links, RSVP + waitlists, reminders, host check-in, post-event requests, core admin controls | a member goes link → check-in → follow-up; staff run an event, handle a venue change, resolve a report |
+| 3. Expand on results | series follows, more language tables, host-assisted matching, QR check-in, ticketing, partner organizers — only as demand warrants | the team can name which formats earn repeat attendance and which manual tasks cap capacity |
+
+These three product phases run inside the 12 lifecycle phases below: product
+phase 1 maps to lifecycle phase 1, product phase 2 spans phases 2–3, product
+phase 3 is post-2.0 and opens a new milestone.
+
+---
+
+## Phase progress
+
+| # | Phase | Status | Evidence / notes | Date |
+| --- | --- | --- | --- | --- |
+| 1 | Project initialization | IN_PROGRESS | Reuse/extend/new matrix above; gamified work archived on `archive/gamified-v2` (`c9bd21b`); `main` clean at `722ce01`. Blocked on DB restore for live-DB verification. | 2026-11-18 |
+| 2 | Development & implementation | NOT_STARTED | | |
+| 3 | UI/UX QA | NOT_STARTED | | |
+| 4 | Branding & assets | NOT_STARTED | | |
+| 5 | Screenshots | NOT_STARTED | | |
+| 6 | Metadata & listing | NOT_STARTED | | |
+| 7 | Technical & compliance | NOT_STARTED | | |
+| 8 | Production builds | NOT_STARTED | | |
+| 9 | App Store submission | NOT_STARTED | | |
+| 10 | Google Play submission | NOT_STARTED | | |
+| 11 | Review resolution | NOT_STARTED | | |
+| 12 | Approval & release verification | NOT_STARTED | | |
+
+Statuses: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N/A`.
+
+---
+
+## Quality gates
+
+| # | Gate | Status | Evidence | Date |
+| --- | --- | --- | --- | --- |
+| 1 | Development readiness | BLOCKED | `npx tsc --noEmit` exit 0 on `main` at `722ce01`. Core loop and boot cannot be verified: Supabase `ccbxqpsxfgqqrwpkofba` is `INACTIVE`, `/auth/v1/health` returns `http=000` (DNS NXDOMAIN), restore refused with `ForbiddenException` (2 free-project limit). | 2026-11-18 |
+| 2 | UI/UX validation | NOT_STARTED | | |
+| 3 | Branding & asset completeness | NOT_STARTED | | |
+| 4 | Screenshot validation | NOT_STARTED | | |
+| 5 | Metadata completeness | NOT_STARTED | | |
+| 6 | Technical & compliance | NOT_STARTED | | |
+| 7 | Production build verification | NOT_STARTED | | |
+| 8 | Submission readiness | NOT_STARTED | | |
+| 9 | Review feedback resolution | NOT_STARTED | | |
+| 10 | Final release verification | NOT_STARTED | | |
+
+Evidence must be a real artifact — a command output, an API response, or a
+device observation. Placeholders are rejected. Before reporting any gate as
+`PASS`, run:
+
+```sh
+node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
+```
+
+---
+
+## Requirements refresh
+
+| Source | Date checked | Change found |
+| --- | --- | --- |
+| Apple Review Guidelines | not yet — required before Phase 7 | 1.0 was approved under the current text; re-read at release |
+| Apple upcoming requirements | not yet — required before Phase 7 | check for new SDK/Xcode minimums before the 2.0 build |
+| Google Play policy updates | not yet — required before Phase 7 | 2.0 would be the first Android release; full policy pass needed |
+| Google Play target API level | not yet — required before Phase 7 | confirm the level required for a new app in 2026 |
+
+---
+
+## Identifiers and records
+
+| Item | Value |
+| --- | --- |
+| Apple app ID | `6828139449` |
+| EAS project ID | `6f82340f-78e3-4f89-9273-2feb038a1053` |
+| EAS build ID (production) | `645b6795-0e5e-4f62-a804-fea3bc03b770` (1.0, build 7) |
+| Build number / version | 7 / 1.0.0 (1.0, `READY_FOR_SALE`); 2.0 not built |
+| App Store submission ID | `5ec00ea5-0f9d-4349-a0d3-709244994419` (1.0) |
+| Play release / track | none — no Android release exists |
+| Live URL | `https://nomadalingoapp.expo.app` |
+| Release timestamp | 1.0 live; 2.0 not released |
+
+---
+
+## Blockers
+
+| Date | Blocker | Owner action required | Status |
+| --- | --- | --- | --- |
+| 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` is `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging are down for all live users. | Upgrade org `AGIST` (`vercel_icfg_VaUuG6h8whoAHog13ZOMXDuq`) to Pro, or free a free-plan slot. Pausing `larosa-app` (`jqqdwlgqwjxfeezhhivq`) would free one but is a production change to another app and needs explicit approval. | OPEN |
+| 2026-11-18 | 2.0 event model needs a decision on public vs invite-only club events before the first migration. | Owner decides: public-only at launch (recommended, `visibility` column still modelled) or public + invite-only. | OPEN |
+| 2026-11-18 | EU storefronts report `TRADER_STATUS_NOT_PROVIDED` (inherited from 1.0). | Declare trader status in App Store Connect → Business → Agreements. | OPEN |
+| 2026-11-18 | Four 1.0 creative assets are `WAITING_FOR_REVIEW` in submission `5ec00ea5-0f9d-4349-a0d3-709244994419`. | No action needed unless Apple rejects; re-check before the 2.0 submission. | WATCH |
+
+---
+
+## Post-launch
+
+- [ ] Store page returns 200 in every intended storefront
+- [ ] Availability = intended territories, `contentStatuses: AVAILABLE`
+- [ ] Clean-device install from the store works
+- [ ] Core loop works from the store build (link → RSVP → check-in → follow-up)
+- [ ] Waitlist promotion verified in production with a real cancellation
+- [ ] Pilot dashboard shows unique weekly check-ins, conversion, repeat, introductions
+- [ ] Handover sent: live link, next-release steps, known limitations
