@@ -56,3 +56,9 @@ bun.lockb
 
 _openrouter_comms.jsonl
 _project_metadata.jsonl
+# Local agent tooling (never committed)
+.agents/
+skills-lock.json
+
+# Local Postgres data dir used by scripts/db-local.sh (never committed)
+.local-pg/

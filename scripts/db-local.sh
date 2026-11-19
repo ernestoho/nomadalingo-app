@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Replay every migration against a throwaway local Postgres and verify the
+# meetups behaviour (waitlist promotion, capacity races, series edits, blocking).
+# LOCAL ONLY: never points at the hosted project, never writes to it.
+#
+#   bash scripts/db-local.sh            # reset + migrate + verify
+#   bash scripts/db-local.sh --keep     # migrate + verify, keep the database
+#
+# Requires the postgresql@17 binaries: `brew install postgresql@17`.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DB_NAME="${DB_NAME:-nomadalingo_local}"
+PORT="${PGPORT:-54329}"
+
+for candidate in /usr/local/opt/postgresql@17/bin /opt/homebrew/opt/postgresql@17/bin; do
+  if [ -d "$candidate" ]; then
+    export PATH="$candidate:$PATH"
+    break
+  fi
+done
+
+if ! command -v psql >/dev/null 2>&1; then
+  echo "psql not found. Install it with: brew install postgresql@17" >&2
+  exit 1
+fi
+
+DATA_DIR="${ROOT}/.local-pg"
+SOCKET_DIR="${DATA_DIR}/sock"
+
+start_server() {
+  if pg_isready -h 127.0.0.1 -p "$PORT" >/dev/null 2>&1; then
+    return
+  fi
+  if [ ! -d "$DATA_DIR/base" ]; then
+    echo "==> initdb ${DATA_DIR}"
+    rm -rf "$DATA_DIR"
+    initdb --pgdata="$DATA_DIR" --encoding=UTF8 --locale=C --username=postgres >/dev/null
+  fi
+  mkdir -p "$SOCKET_DIR"
+  echo "==> starting postgres on port ${PORT}"
+  pg_ctl --pgdata="$DATA_DIR" --log="$DATA_DIR/server.log" \
+    --options="-p ${PORT} -k ${SOCKET_DIR} -c listen_addresses=127.0.0.1" start >/dev/null
+  for _ in $(seq 1 40); do
+    pg_isready -h 127.0.0.1 -p "$PORT" >/dev/null 2>&1 && return
+    sleep 0.25
+  done
+  echo "postgres did not start; see ${DATA_DIR}/server.log" >&2
+  exit 1
+}
+
+start_server
+
+export PGHOST=127.0.0.1
+export PGPORT="$PORT"
+export PGUSER=postgres
+
+if [ "${1:-}" != "--keep" ]; then
+  echo "==> dropping and recreating ${DB_NAME}"
+  psql -d postgres -v ON_ERROR_STOP=1 -q -c "drop database if exists ${DB_NAME};"
+fi
+psql -d postgres -v ON_ERROR_STOP=1 -q -c "create database ${DB_NAME};" 2>/dev/null || true
+
+echo "==> platform shim"
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/bootstrap.sql"
+
+for migration in "${ROOT}"/supabase/migrations/*.sql; do
+  echo "==> $(basename "$migration")"
+  psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "$migration"
+done
+
+echo "==> verify"
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-meetups.sql"
+
+# ---------------------------------------------------------------------------
+# Case 1 — two members competing for the final seat, in two real sessions.
+# The event has capacity 1 and no RSVPs. Exactly one claim may succeed; the
+# other must land on the waitlist. Anything else means the row lock is missing.
+# ---------------------------------------------------------------------------
+
+EVENT='cccccccc-0000-0000-0000-000000000002'
+ANA='77777777-7777-7777-7777-777777777777'
+BRUNO='88888888-8888-8888-8888-888888888888'
+RACE_DIR="$(mktemp -d)"
+
+claim() {
+  psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -A -t \
+    -c "select set_config('request.jwt.claims', '{\"sub\":\"$1\",\"role\":\"authenticated\"}', false);" \
+    -c "select public.claim_event_seat('${EVENT}');" | tail -1
+}
+
+echo "==> race: two members, one seat"
+claim "$ANA" > "${RACE_DIR}/ana.out" 2>&1 &
+ANA_PID=$!
+claim "$BRUNO" > "${RACE_DIR}/bruno.out" 2>&1 &
+BRUNO_PID=$!
+wait "$ANA_PID" || true
+wait "$BRUNO_PID" || true
+
+ANA_OUT="$(cat "${RACE_DIR}/ana.out")"
+BRUNO_OUT="$(cat "${RACE_DIR}/bruno.out")"
+
+if ! { [ "$ANA_OUT" = 'confirmed' ] && [ "$BRUNO_OUT" = 'waitlisted' ]; } \
+   && ! { [ "$ANA_OUT" = 'waitlisted' ] && [ "$BRUNO_OUT" = 'confirmed' ]; }; then
+  echo "RACE FAILED: ana=${ANA_OUT} bruno=${BRUNO_OUT}" >&2
+  exit 1
+fi
+
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -c "
+do \$\$
+declare
+  seats integer;
+  queued integer;
+begin
+  select count(*) into seats from public.event_rsvps where event_id = '${EVENT}';
+  select count(*) into queued from public.event_waitlist where event_id = '${EVENT}';
+  if seats <> 1 then
+    raise exception 'FAIL: % seats sold for a capacity-1 event', seats;
+  end if;
+  if queued <> 1 then
+    raise exception 'FAIL: % people on the waitlist, expected 1', queued;
+  end if;
+  if (select rsvp_count from public.events where id = '${EVENT}') <> 1 then
+    raise exception 'FAIL: rsvp_count does not match the single seat';
+  end if;
+end
+\$\$;"
+
+echo "==> race passed (ana=${ANA_OUT}, bruno=${BRUNO_OUT})"
+rm -rf "${RACE_DIR}"
+
+echo "==> all local checks passed"

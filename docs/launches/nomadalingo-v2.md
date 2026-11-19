@@ -29,9 +29,11 @@
 | Cause | Free-plan inactivity pause. Not a code regression: nothing from the repo is deployed beyond commit `722ce01`, and the 1.0 build is unchanged. |
 | Blast radius | Every authenticated flow for every live user. Public welcome screen still renders. |
 | Restore attempt | `restore_project` → `ForbiddenException`: "ernestoho (2 project limit) … delete, pause or upgrade one or more of these projects." |
-| Remedy (owner) | Either upgrade org `AGIST` to Pro, or free a free-plan slot. `larosa-app` (`jqqdwlgqwjxfeezhhivq`, us-east-1, `ACTIVE_HEALTHY`) is the only other project in the org; pausing it is a production change to a different app and requires explicit approval. |
-| Data risk | Paused projects are retained, but Supabase can eventually reclaim them. Restore is the time-critical step; row counts must be verified immediately after. |
-| Status | BLOCKED — awaiting owner action |
+| Resolution | 2026-11-18, owner restored the project from the Supabase dashboard. No free-plan slot change was made by the agent. |
+| Verification after restore | `get_project` → `ACTIVE_HEALTHY`. DNS resolves (`104.18.38.10`, `172.64.149.246`). `GET /auth/v1/health` → `200` (`GoTrue v2.198.0`). `GET /auth/v1/settings` → `email: true`, `apple: true`. `POST /auth/v1/otp` with a malformed address → `400 validation_failed` (endpoint serving, not 5xx). `GET /rest/v1/events` with the anon key → `200`. |
+| Data survived | `profiles` 8 · `events` 3 (3 published) · `event_rsvps` 1 · `conversations` 2 · `messages` 7 · `chat_requests` 2 · `blocks` 0 · `reports` 0. `auth.users` 8, last sign-in `2026-10-28`. Nothing lost. |
+| Recurrence risk | Free-plan inactivity pause caused this. It will happen again without either a Pro plan or scheduled activity. Recorded as a standing risk, not a one-off. |
+| Status | RESOLVED — auth, RSVP and messaging are serving again |
 
 ---
 
@@ -339,7 +341,7 @@ node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
 
 | Date | Blocker | Owner action required | Status |
 | --- | --- | --- | --- |
-| 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` is `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging are down for all live users. | Upgrade org `AGIST` (`vercel_icfg_VaUuG6h8whoAHog13ZOMXDuq`) to Pro, or free a free-plan slot. Pausing `larosa-app` (`jqqdwlgqwjxfeezhhivq`) would free one but is a production change to another app and needs explicit approval. | OPEN |
+| 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` was `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging were down for all live users. | Resolved by the owner from the dashboard. Verified: `ACTIVE_HEALTHY`, auth `200`, 8 profiles / 3 events / 1 RSVP intact. Standing risk: free-plan inactivity pause recurs without a Pro plan or scheduled activity. | RESOLVED |
 | 2026-11-18 | 2.0 event model needs a decision on public vs invite-only club events before the first migration. | Owner decides: public-only at launch (recommended, `visibility` column still modelled) or public + invite-only. | OPEN |
 | 2026-11-18 | EU storefronts report `TRADER_STATUS_NOT_PROVIDED` (inherited from 1.0). | Declare trader status in App Store Connect → Business → Agreements. | OPEN |
 | 2026-11-18 | Four 1.0 creative assets are `WAITING_FOR_REVIEW` in submission `5ec00ea5-0f9d-4349-a0d3-709244994419`. | No action needed unless Apple rejects; re-check before the 2.0 submission. | WATCH |

@@ -1,0 +1,456 @@
+-- LOCAL VERIFICATION ONLY — never applied to the hosted Supabase project.
+--
+-- Replays the meetups contract against a throwaway Postgres:
+--   1. capacity: two members competing for the final seat (see race section in
+--      scripts/db-local.sh, which runs two real sessions in parallel)
+--   2. waitlist promotion after a cancellation
+--   3. editing a single date in a recurring series
+--   4. blocking after a message request
+--   plus: roster permissions, suspension enforcement, anon public reading,
+--   check-in and walk-ins.
+--
+-- Any failed assertion raises, so `psql -v ON_ERROR_STOP=1` exits non-zero.
+
+-- ---------------------------------------------------------------------------
+-- Fixtures
+-- ---------------------------------------------------------------------------
+
+insert into auth.users (id, email) values
+  ('11111111-1111-1111-1111-111111111111', 'owner@local'),
+  ('22222222-2222-2222-2222-222222222222', 'organizer@local'),
+  ('33333333-3333-3333-3333-333333333333', 'host@local'),
+  ('44444444-4444-4444-4444-444444444444', 'moderator@local'),
+  ('55555555-5555-5555-5555-555555555555', 'ana@local'),
+  ('66666666-6666-6666-6666-666666666666', 'bruno@local'),
+  ('77777777-7777-7777-7777-777777777777', 'carla@local'),
+  ('88888888-8888-8888-8888-888888888888', 'diego@local');
+
+update public.profiles
+   set display_name = case id
+     when '11111111-1111-1111-1111-111111111111' then 'Owner'
+     when '22222222-2222-2222-2222-222222222222' then 'Organizer'
+     when '33333333-3333-3333-3333-333333333333' then 'Host'
+     when '44444444-4444-4444-4444-444444444444' then 'Moderator'
+     when '55555555-5555-5555-5555-555555555555' then 'Ana'
+     when '66666666-6666-6666-6666-666666666666' then 'Bruno'
+     when '77777777-7777-7777-7777-777777777777' then 'Carla'
+     else 'Diego' end,
+       onboarding_completed_at = now()
+ where id in (
+   '11111111-1111-1111-1111-111111111111',
+   '22222222-2222-2222-2222-222222222222',
+   '33333333-3333-3333-3333-333333333333',
+   '44444444-4444-4444-4444-444444444444',
+   '55555555-5555-5555-5555-555555555555',
+   '66666666-6666-6666-6666-666666666666',
+   '77777777-7777-7777-7777-777777777777',
+   '88888888-8888-8888-8888-888888888888'
+ );
+
+insert into public.staff_roles (user_id, role) values
+  ('11111111-1111-1111-1111-111111111111', 'owner'),
+  ('22222222-2222-2222-2222-222222222222', 'organizer'),
+  ('33333333-3333-3333-3333-333333333333', 'host'),
+  ('44444444-4444-4444-4444-444444444444', 'moderator');
+
+insert into public.venues (id, name, area, address, lat, lng, entry_notes_en)
+values (
+  'aaaaaaaa-0000-0000-0000-000000000001',
+  'Cafe Punta Cana', 'Bávaro', 'Av. Alemania 12', 18.6865, -68.4092,
+  'Gated entry — say NómadaLingo at the gate.'
+);
+
+insert into public.event_series (id, title_es, title_en, format, languages, default_capacity, weekday, start_time)
+values (
+  'bbbbbbbb-0000-0000-0000-000000000001',
+  'Intercambio español–inglés', 'Spanish–English Exchange', 'language_exchange',
+  array['es', 'en'], 2, 3, '19:00'
+);
+
+-- Capacity 2: promotion test.
+insert into public.events (id, title_es, title_en, starts_at, ends_at, location_name, area,
+                           capacity, published, venue_id, format, languages, cost_dop, created_by)
+values (
+  'cccccccc-0000-0000-0000-000000000001', 'Intercambio', 'Exchange',
+  now() + interval '3 days', now() + interval '3 days 2 hours',
+  'Cafe Punta Cana', 'Bávaro', 2, true,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'language_exchange', array['es','en'], 0,
+  '22222222-2222-2222-2222-222222222222'
+);
+
+-- Capacity 1: the race target (driven from bash in two parallel sessions).
+insert into public.events (id, title_es, title_en, starts_at, ends_at, location_name, area,
+                           capacity, published, venue_id, format, languages, created_by)
+values (
+  'cccccccc-0000-0000-0000-000000000002', 'Última silla', 'Last seat',
+  now() + interval '5 days', now() + interval '5 days 2 hours',
+  'Cafe Punta Cana', 'Bávaro', 1, true,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'networking', array['en'],
+  '22222222-2222-2222-2222-222222222222'
+);
+
+-- Two occurrences of the series, each with its own capacity/attendance.
+insert into public.events (id, title_es, title_en, starts_at, ends_at, location_name, area,
+                           capacity, published, series_id, venue_id, format, languages, created_by)
+values
+  ('cccccccc-0000-0000-0000-000000000003', 'Intercambio #1', 'Exchange #1',
+   now() + interval '7 days', now() + interval '7 days 2 hours', 'Cafe Punta Cana', 'Bávaro',
+   2, true, 'bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001',
+   'language_exchange', array['es','en'], '22222222-2222-2222-2222-222222222222'),
+  ('cccccccc-0000-0000-0000-000000000004', 'Intercambio #2', 'Exchange #2',
+   now() + interval '14 days', now() + interval '14 days 2 hours', 'Cafe Punta Cana', 'Bávaro',
+   2, true, 'bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001',
+   'language_exchange', array['es','en'], '22222222-2222-2222-2222-222222222222');
+
+-- A draft that guests must never see.
+insert into public.events (id, title_es, title_en, starts_at, ends_at, capacity, published, created_by)
+values ('cccccccc-0000-0000-0000-000000000005', 'Borrador', 'Draft',
+        now() + interval '9 days', now() + interval '9 days 1 hour', 5, false,
+        '22222222-2222-2222-2222-222222222222');
+
+-- Host assignment for the promotion event.
+insert into public.event_staff (event_id, user_id, role)
+values ('cccccccc-0000-0000-0000-000000000001', '33333333-3333-3333-3333-333333333333', 'host');
+
+-- Slug backfill and constraints
+do $$
+begin
+  if exists (select 1 from public.events where public_slug is null) then
+    raise exception 'FAIL: every event must have a public slug';
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Case 2 — waitlist promotion after a cancellation
+-- ---------------------------------------------------------------------------
+
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+select public.claim_event_seat('cccccccc-0000-0000-0000-000000000001');
+
+select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', false);
+select public.claim_event_seat('cccccccc-0000-0000-0000-000000000001');
+
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+do $$
+declare
+  outcome text;
+  position integer;
+begin
+  outcome := public.claim_event_seat('cccccccc-0000-0000-0000-000000000001');
+  if outcome <> 'waitlisted' then
+    raise exception 'FAIL: the third member should be waitlisted, got %', outcome;
+  end if;
+
+  position := public.waitlist_position('cccccccc-0000-0000-0000-000000000001');
+  if position <> 1 then
+    raise exception 'FAIL: first waitlisted member should be at position 1, got %', position;
+  end if;
+end
+$$;
+
+-- Ana cancels; Carla must be promoted inside the same transaction.
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+select public.cancel_event_rsvp('cccccccc-0000-0000-0000-000000000001');
+
+do $$
+begin
+  if not exists (
+    select 1 from public.event_rsvps
+     where event_id = 'cccccccc-0000-0000-0000-000000000001'
+       and user_id = '77777777-7777-7777-7777-777777777777'
+  ) then
+    raise exception 'FAIL: the waitlisted member was not promoted';
+  end if;
+
+  if exists (
+    select 1 from public.event_waitlist
+     where event_id = 'cccccccc-0000-0000-0000-000000000001'
+  ) then
+    raise exception 'FAIL: the waitlist should be empty after promotion';
+  end if;
+
+  if (select rsvp_count from public.events where id = 'cccccccc-0000-0000-0000-000000000001') <> 2 then
+    raise exception 'FAIL: rsvp_count must match the two confirmed seats';
+  end if;
+
+  if not exists (
+    select 1 from public.notification_outbox
+     where event_id = 'cccccccc-0000-0000-0000-000000000001'
+       and user_id = '77777777-7777-7777-7777-777777777777'
+       and kind = 'waitlist_promoted'
+  ) then
+    raise exception 'FAIL: promotion must enqueue a notification';
+  end if;
+end
+$$;
+
+-- A promoted member cannot be promoted twice by a second cancellation.
+select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', false);
+select public.cancel_event_rsvp('cccccccc-0000-0000-0000-000000000001');
+
+do $$
+begin
+  if (select count(*) from public.event_rsvps where event_id = 'cccccccc-0000-0000-0000-000000000001') <> 1 then
+    raise exception 'FAIL: a cancellation with an empty waitlist must not invent a seat';
+  end if;
+  if (select rsvp_count from public.events where id = 'cccccccc-0000-0000-0000-000000000001') <> 1 then
+    raise exception 'FAIL: rsvp_count drifted after the second cancellation';
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Case 3 — editing a single date in a series
+-- ---------------------------------------------------------------------------
+
+-- Diego attends occurrence #1; occurrence #2 has its own attendance.
+select set_config('request.jwt.claims', '{"sub":"88888888-8888-8888-8888-888888888888","role":"authenticated"}', false);
+select public.claim_event_seat('cccccccc-0000-0000-0000-000000000003');
+
+insert into public.event_attendance (event_id, user_id, method)
+values ('cccccccc-0000-0000-0000-000000000003', '88888888-8888-8888-8888-888888888888', 'host'),
+       ('cccccccc-0000-0000-0000-000000000004', '55555555-5555-5555-5555-555555555555', 'host');
+
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', false);
+select public.reschedule_event(
+  'cccccccc-0000-0000-0000-000000000003',
+  now() + interval '8 days',
+  now() + interval '8 days 2 hours'
+);
+
+do $$
+declare
+  moved record;
+  sibling record;
+begin
+  select starts_at, ends_at, capacity, series_id into moved
+    from public.events where id = 'cccccccc-0000-0000-0000-000000000003';
+  select starts_at, ends_at, capacity into sibling
+    from public.events where id = 'cccccccc-0000-0000-0000-000000000004';
+
+  if moved.starts_at < now() + interval '7 days 12 hours' then
+    raise exception 'FAIL: the edited occurrence did not move';
+  end if;
+  if moved.series_id is null then
+    raise exception 'FAIL: the edited occurrence lost its series';
+  end if;
+  if sibling.starts_at < now() + interval '13 days' then
+    raise exception 'FAIL: the sibling occurrence moved too';
+  end if;
+  if sibling.capacity <> 2 or moved.capacity <> 2 then
+    raise exception 'FAIL: capacity changed on a date edit';
+  end if;
+  if not exists (
+    select 1 from public.event_attendance
+     where event_id = 'cccccccc-0000-0000-0000-000000000004'
+       and user_id = '55555555-5555-5555-5555-555555555555'
+  ) then
+    raise exception 'FAIL: sibling attendance was touched';
+  end if;
+  if exists (
+    select 1 from public.notification_outbox
+     where event_id = 'cccccccc-0000-0000-0000-000000000004'
+       and kind = 'event_updated'
+  ) then
+    raise exception 'FAIL: the sibling audience was notified';
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Case 4 — blocking after a message request
+-- ---------------------------------------------------------------------------
+
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+select public.create_chat_request('66666666-6666-6666-6666-666666666666');
+
+select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', false);
+select public.block_user('55555555-5555-5555-5555-555555555555');
+
+do $$
+declare
+  pending integer;
+begin
+  select count(*) into pending
+    from public.chat_requests
+   where sender_id = '55555555-5555-5555-5555-555555555555'
+     and recipient_id = '66666666-6666-6666-6666-666666666666'
+     and status = 'pending';
+
+  if pending <> 0 then
+    raise exception 'FAIL: blocking must close the pending request';
+  end if;
+end
+$$;
+
+-- The blocked member cannot start a new request.
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+do $$
+begin
+  begin
+    perform public.create_chat_request('66666666-6666-6666-6666-666666666666');
+    raise exception 'FAIL: a blocked member could create a new request';
+  exception
+    when sqlstate '42501' then null; -- expected: blocked
+  end;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Roster permissions
+-- ---------------------------------------------------------------------------
+
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+do $$
+declare
+  rows integer;
+begin
+  select count(*) into rows from public.event_roster('cccccccc-0000-0000-0000-000000000001');
+  if rows < 1 then
+    raise exception 'FAIL: the assigned host must see the roster';
+  end if;
+end
+$$;
+
+-- A plain member cannot read it.
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+do $$
+begin
+  begin
+    perform public.event_roster('cccccccc-0000-0000-0000-000000000001');
+    raise exception 'FAIL: a member read the event roster';
+  exception
+    when sqlstate '42501' then null; -- expected
+  end;
+end
+$$;
+
+-- A moderator gets reports, not the guest list.
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+do $$
+begin
+  begin
+    perform public.event_roster('cccccccc-0000-0000-0000-000000000001');
+    raise exception 'FAIL: a moderator read the event roster';
+  exception
+    when sqlstate '42501' then null; -- expected
+  end;
+end
+$$;
+
+-- Host check-in of a walk-in creates attendance and an RSVP.
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+select public.check_in_attendee(
+  'cccccccc-0000-0000-0000-000000000001',
+  '88888888-8888-8888-8888-888888888888',
+  'walk_in'
+);
+
+do $$
+begin
+  if not exists (
+    select 1 from public.event_attendance
+     where event_id = 'cccccccc-0000-0000-0000-000000000001'
+       and user_id = '88888888-8888-8888-8888-888888888888'
+       and method = 'walk_in'
+  ) then
+    raise exception 'FAIL: a walk-in must be recorded as attendance';
+  end if;
+  if not exists (
+    select 1 from public.event_rsvps
+     where event_id = 'cccccccc-0000-0000-0000-000000000001'
+       and user_id = '88888888-8888-8888-8888-888888888888'
+  ) then
+    raise exception 'FAIL: a walk-in must appear on the roster';
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Suspension
+-- ---------------------------------------------------------------------------
+
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+select public.set_member_suspension(
+  '66666666-6666-6666-6666-666666666666',
+  now() + interval '7 days',
+  'Repeated no-shows after confirmed RSVPs'
+);
+
+select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', false);
+do $$
+begin
+  begin
+    perform public.claim_event_seat('cccccccc-0000-0000-0000-000000000002');
+    raise exception 'FAIL: a suspended member took a seat';
+  exception
+    when sqlstate '42501' then null; -- expected: account_suspended
+  end;
+end
+$$;
+
+-- The suspended member cannot lift their own suspension through a profile update.
+select set_config('role', 'authenticated', false);
+update public.profiles
+   set suspended_until = null
+ where id = '66666666-6666-6666-6666-666666666666';
+reset role;
+
+do $$
+begin
+  if (select suspended_until from public.profiles
+       where id = '66666666-6666-6666-6666-666666666666') is null then
+    raise exception 'FAIL: a member lifted their own suspension';
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Public reading (guest, no session)
+-- ---------------------------------------------------------------------------
+
+set role anon;
+do $$
+declare
+  visible integer;
+begin
+  select count(*) into visible from public.events;
+  if visible <> 4 then
+    raise exception 'FAIL: guests should see the 4 published public events, saw %', visible;
+  end if;
+
+  if exists (select 1 from public.events where id = 'cccccccc-0000-0000-0000-000000000005') then
+    raise exception 'FAIL: a draft event is visible to guests';
+  end if;
+end
+$$;
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Event reports are accepted and carry evidence
+-- ---------------------------------------------------------------------------
+
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+insert into public.reports (reporter_id, event_id, reason, details, evidence)
+values (
+  '77777777-7777-7777-7777-777777777777',
+  'cccccccc-0000-0000-0000-000000000001',
+  'other', 'The venue was closed when we arrived.', '{"source":"member"}'::jsonb
+);
+reset role;
+
+do $$
+begin
+  if not exists (
+    select 1 from public.reports
+     where event_id = 'cccccccc-0000-0000-0000-000000000001'
+       and reporter_id = '77777777-7777-7777-7777-777777777777'
+  ) then
+    raise exception 'FAIL: an event report was not recorded';
+  end if;
+end
+$$;
+
+select 'verify-meetups: all assertions passed' as result;
