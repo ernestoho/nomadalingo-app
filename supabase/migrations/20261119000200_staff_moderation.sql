@@ -829,3 +829,20 @@ grant execute on function public.undo_check_in(uuid, uuid) to authenticated;
 grant execute on function public.check_in_self(uuid) to authenticated;
 grant execute on function public.set_member_suspension(uuid, timestamptz, text) to authenticated;
 grant execute on function public.resolve_report(uuid, public.report_status, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Bootstrap note — read before applying to a project with no admins
+-- ---------------------------------------------------------------------------
+-- The backfill above promotes every existing `profiles.role = 'admin'` row to
+-- owner. On a project that has no admin rows (this one has zero), that leaves
+-- nobody able to grant the first role, because grant_staff_role requires
+-- is_owner(). After applying this migration, the project owner runs once, with
+-- their own auth user id:
+--
+--   insert into public.staff_roles (user_id, role)
+--   values ('<owner-auth-user-id>', 'owner'::public.staff_role)
+--   on conflict (user_id, role) do nothing;
+--
+-- It is deliberately a human step. A migration must not guess which account is
+-- the owner, and granting staff access is exactly the kind of change that
+-- should be visible in a commit or an approval, not hidden in a backfill.

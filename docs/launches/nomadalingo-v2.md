@@ -239,6 +239,24 @@ column of large targets usable one-handed at a venue door.
 4. **Block after a message request** — after a request exists, blocking closes
    the channel both directions, hides the profile, and prevents new requests.
 
+**Status: all four pass against a replay of the real schema.**
+
+```text
+$ bash scripts/db-local.sh
+==> 20261023000000_init.sql … 20261119000200_staff_moderation.sql
+==> verify
+verify-meetups: all assertions passed
+==> race: two members, one seat
+==> race passed (ana=waitlisted, bruno=confirmed)
+==> all local checks passed
+```
+
+Case 1 runs in two real parallel `psql` sessions, so it exercises the event row
+lock rather than a simulated race. The harness also asserts roster permissions
+(host yes, member no, moderator no), suspension enforcement including that a
+suspended member cannot lift their own suspension, direct RLS reads of the
+roster tables, guest reading of published public events, and event reports.
+
 ---
 
 ## Pilot success metrics
@@ -269,8 +287,8 @@ phase 3 is post-2.0 and opens a new milestone.
 
 | # | Phase | Status | Evidence / notes | Date |
 | --- | --- | --- | --- | --- |
-| 1 | Project initialization | IN_PROGRESS | Reuse/extend/new matrix above; gamified work archived on `archive/gamified-v2` (`c9bd21b`); `main` clean at `722ce01`. Blocked on DB restore for live-DB verification. | 2026-11-18 |
-| 2 | Development & implementation | NOT_STARTED | | |
+| 1 | Project initialization | PASS | Reuse/extend/new matrix above; gamified work archived on `archive/gamified-v2` (`c9bd21b`); `main` clean at `722ce01`. Backend restored and verified (see incident record): `ACTIVE_HEALTHY`, auth `200`, data intact. | 2026-11-18 |
+| 2 | Development & implementation | IN_PROGRESS | Schema (three additive migrations) + local contract harness committed at `fef3a79`; member app committed at `7331f4a`. Staff dashboard not started. Not yet applied to the hosted project. | 2026-11-19 |
 | 3 | UI/UX QA | NOT_STARTED | | |
 | 4 | Branding & assets | NOT_STARTED | | |
 | 5 | Screenshots | NOT_STARTED | | |
@@ -290,7 +308,7 @@ Statuses: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N/A`.
 
 | # | Gate | Status | Evidence | Date |
 | --- | --- | --- | --- | --- |
-| 1 | Development readiness | BLOCKED | `npx tsc --noEmit` exit 0 on `main` at `722ce01`. Core loop and boot cannot be verified: Supabase `ccbxqpsxfgqqrwpkofba` is `INACTIVE`, `/auth/v1/health` returns `http=000` (DNS NXDOMAIN), restore refused with `ForbiddenException` (2 free-project limit). | 2026-11-18 |
+| 1 | Development readiness | IN_PROGRESS | `npx tsc --noEmit` exit 0. `npm run lint` exit 0 (three pre-existing warnings: `lib/auth-actions.ts:49`, `components/AuthRouteGuard.tsx:20`, `components/InstallPrompt.tsx:63`). `npx expo-doctor` 21/21. `npx expo install --check` → "Dependencies are up to date". Secrets scan: the only `service_role` hits are role names in `supabase/local/bootstrap.sql`; no key material committed. Not yet passing: app boot and the core loop need the 2.0 migrations on the hosted project. | 2026-11-19 |
 | 2 | UI/UX validation | NOT_STARTED | | |
 | 3 | Branding & asset completeness | NOT_STARTED | | |
 | 4 | Screenshot validation | NOT_STARTED | | |
@@ -342,8 +360,10 @@ node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
 | Date | Blocker | Owner action required | Status |
 | --- | --- | --- | --- |
 | 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` was `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging were down for all live users. | Resolved by the owner from the dashboard. Verified: `ACTIVE_HEALTHY`, auth `200`, 8 profiles / 3 events / 1 RSVP intact. Standing risk: free-plan inactivity pause recurs without a Pro plan or scheduled activity. | RESOLVED |
-| 2026-11-18 | 2.0 event model needs a decision on public vs invite-only club events before the first migration. | Owner decides: public-only at launch (recommended, `visibility` column still modelled) or public + invite-only. | OPEN |
+| 2026-11-18 | 2.0 event model needs a decision on public vs invite-only club events before the first migration. | Owner decided: public-only at launch, with `visibility` (`public` / `unlisted` / `invite_only`) modelled now so the club tier is a policy change, not a schema rewrite. | RESOLVED |
 | 2026-11-18 | EU storefronts report `TRADER_STATUS_NOT_PROVIDED` (inherited from 1.0). | Declare trader status in App Store Connect → Business → Agreements. | OPEN |
+| 2026-11-19 | The three 2.0 migrations are verified locally but not applied to `ccbxqpsxfgqqrwpkofba`. Until they are, Explore, the event page and the public page have no tables to read, so Gate 1's app-boot and core-loop checks cannot run. | Approve applying `20261119000000_meetups_core.sql`, `20261119000100_waitlist_attendance.sql`, `20261119000200_staff_moderation.sql` to the hosted project. Additive only; no drops, no renames, no data deleted. | BLOCKED |
+| 2026-11-19 | Bootstrap gap: the project has **0** admin rows, so the `staff_roles` backfill creates no owner and `grant_staff_role` has no one who can call it. | After the migrations, run once with the intended owner's auth user id: `insert into public.staff_roles (user_id, role) values ('<uuid>', 'owner') on conflict do nothing;`. Candidate accounts: `jenventurag@gmail.com` (`3320beff-8f2a-472b-bf00-b261e588f0b1`), `junior.ho@gmail.com` (`6ebfbe9a-cc80-48ed-accd-f0d1fa9a4fba`). | OPEN |
 | 2026-11-18 | Four 1.0 creative assets are `WAITING_FOR_REVIEW` in submission `5ec00ea5-0f9d-4349-a0d3-709244994419`. | No action needed unless Apple rejects; re-check before the 2.0 submission. | WATCH |
 
 ---
