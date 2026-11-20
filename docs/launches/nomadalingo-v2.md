@@ -239,7 +239,8 @@ column of large targets usable one-handed at a venue door.
 4. **Block after a message request** — after a request exists, blocking closes
    the channel both directions, hides the profile, and prevents new requests.
 
-**Status: all four pass against a replay of the real schema.**
+**Status: all four pass against a replay of the real schema; cases 1 and 2 also
+pass in the hosted project, driven through the real UI.**
 
 ```text
 $ bash scripts/db-local.sh
@@ -256,6 +257,25 @@ lock rather than a simulated race. The harness also asserts roster permissions
 (host yes, member no, moderator no), suspension enforcement including that a
 suspended member cannot lift their own suspension, direct RLS reads of the
 roster tables, guest reading of published public events, and event reports.
+
+### Hosted-project evidence (2026-11-19)
+
+Temporary fixtures on `Cowork and coffee` (`a553a39f-6695-4b47-893b-509b70955f8c`),
+capacity lowered to 1 for the test and restored to 12 afterwards:
+
+| Step | Observation |
+| --- | --- |
+| Member A claims the last seat | `confirmed`; `rsvp_count` 1 = capacity 1 |
+| Member B presses "Unirme a la lista de espera" | waitlisted; `waitlist_position` = 1 |
+| A cancels through `cancel_event_rsvp` | B promoted: `confirmed: QA Member`, `event_waitlist` rows 0, one `notification_outbox` row `kind = waitlist_promoted` |
+
+Case 3 (single-date edit in a series) and case 4 (block after a message request)
+still pass only against the local replay: the dashboard that would perform a
+single-date edit does not exist yet, so there is no production surface for it.
+
+Both QA accounts used for the signed-in walkthrough were deleted afterwards;
+`auth.users` and `profiles` are back to 8, `event_rsvps` back to its single
+pre-existing row, no orphan roster rows, `rsvp_count` drift 0.
 
 ---
 
@@ -288,8 +308,8 @@ phase 3 is post-2.0 and opens a new milestone.
 | # | Phase | Status | Evidence / notes | Date |
 | --- | --- | --- | --- | --- |
 | 1 | Project initialization | PASS | Reuse/extend/new matrix above; gamified work archived on `archive/gamified-v2` (`c9bd21b`); `main` clean at `722ce01`. Backend restored and verified (see incident record): `ACTIVE_HEALTHY`, auth `200`, data intact. | 2026-11-18 |
-| 2 | Development & implementation | IN_PROGRESS | Schema (three additive migrations) + local contract harness committed at `fef3a79`; member app committed at `7331f4a`. Staff dashboard not started. Not yet applied to the hosted project. | 2026-11-19 |
-| 3 | UI/UX QA | NOT_STARTED | | |
+| 2 | Development & implementation | IN_PROGRESS | Schema (three additive migrations) + local contract harness committed at `fef3a79`; member app committed at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`. All three migrations are applied to `ccbxqpsxfgqqrwpkofba` and pilot content is seeded there. Staff dashboard not started. | 2026-11-19 |
+| 3 | UI/UX QA | IN_PROGRESS | Web walkthrough at 430×932 and 360×780, ES and EN, against production data (see Gate 2). Device-only checks (safe areas, keyboard, large text, accessibility inspector) not yet run — no simulator build in this session. | 2026-11-19 |
 | 4 | Branding & assets | NOT_STARTED | | |
 | 5 | Screenshots | NOT_STARTED | | |
 | 6 | Metadata & listing | NOT_STARTED | | |
@@ -308,8 +328,8 @@ Statuses: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N/A`.
 
 | # | Gate | Status | Evidence | Date |
 | --- | --- | --- | --- | --- |
-| 1 | Development readiness | IN_PROGRESS | `npx tsc --noEmit` exit 0. `npm run lint` exit 0 (three pre-existing warnings: `lib/auth-actions.ts:49`, `components/AuthRouteGuard.tsx:20`, `components/InstallPrompt.tsx:63`). `npx expo-doctor` 21/21. `npx expo install --check` → "Dependencies are up to date". Secrets scan: the only `service_role` hits are role names in `supabase/local/bootstrap.sql`; no key material committed. Not yet passing: app boot and the core loop need the 2.0 migrations on the hosted project. | 2026-11-19 |
-| 2 | UI/UX validation | NOT_STARTED | | |
+| 1 | Development readiness | PASS | `npx tsc --noEmit` exit 0. `npm run lint` exit 0 (three pre-existing warnings: `lib/auth-actions.ts:49`, `components/AuthRouteGuard.tsx:20`, `components/InstallPrompt.tsx:63`). `npx expo-doctor` 21/21. `npx expo install --check` → "Dependencies are up to date". Secrets scan: the only `service_role` hits are role names in `supabase/local/bootstrap.sql`; no key material committed. The three migrations are applied to `ccbxqpsxfgqqrwpkofba` (2+4+3 new tables, 9 event columns, 14 staff RPCs, 0 missing slug, `rsvp_count` drift 0) and the app boots and runs its core loop against that project. | 2026-11-19 |
+| 2 | UI/UX validation | IN_PROGRESS | Web walkthrough against production data, pinned 430×932 (2× DSF) and 360×780, ES and EN: launch, `/(auth)`, onboarding, public share page, Explore, event detail, My Events, edit-profile, waitlist, cancel and confirm dialogs. `scripts/audit-web-layout.mjs` reports `overflow: 0` and no element past the viewport edge on Explore and the public page. Loading/empty/error states inspected in code and forced via filters. No placeholder copy (`grep` clean). Core loop driven through real UI clicks: RSVP (`rsvp_count` 0→1), cancel (1→0), waitlist claim (position 1), leave waitlist, rejoin, promotion on another member's cancellation. **Not yet done:** back navigation, safe areas on a notched device, keyboard coverage on every form, 200% text, icon-only labels via accessibility inspector, dark mode (the app currently pins `userInterfaceStyle: "light"`), and console-error capture on device — all require a simulator or device build. | 2026-11-19 |
 | 3 | Branding & asset completeness | NOT_STARTED | | |
 | 4 | Screenshot validation | NOT_STARTED | | |
 | 5 | Metadata completeness | NOT_STARTED | | |
@@ -362,8 +382,8 @@ node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
 | 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` was `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging were down for all live users. | Resolved by the owner from the dashboard. Verified: `ACTIVE_HEALTHY`, auth `200`, 8 profiles / 3 events / 1 RSVP intact. Standing risk: free-plan inactivity pause recurs without a Pro plan or scheduled activity. | RESOLVED |
 | 2026-11-18 | 2.0 event model needs a decision on public vs invite-only club events before the first migration. | Owner decided: public-only at launch, with `visibility` (`public` / `unlisted` / `invite_only`) modelled now so the club tier is a policy change, not a schema rewrite. | RESOLVED |
 | 2026-11-18 | EU storefronts report `TRADER_STATUS_NOT_PROVIDED` (inherited from 1.0). | Declare trader status in App Store Connect → Business → Agreements. | OPEN |
-| 2026-11-19 | The three 2.0 migrations are verified locally but not applied to `ccbxqpsxfgqqrwpkofba`. Until they are, Explore, the event page and the public page have no tables to read, so Gate 1's app-boot and core-loop checks cannot run. | Approve applying `20261119000000_meetups_core.sql`, `20261119000100_waitlist_attendance.sql`, `20261119000200_staff_moderation.sql` to the hosted project. Additive only; no drops, no renames, no data deleted. | BLOCKED |
-| 2026-11-19 | Bootstrap gap: the project has **0** admin rows, so the `staff_roles` backfill creates no owner and `grant_staff_role` has no one who can call it. | After the migrations, run once with the intended owner's auth user id: `insert into public.staff_roles (user_id, role) values ('<uuid>', 'owner') on conflict do nothing;`. Candidate accounts: `jenventurag@gmail.com` (`3320beff-8f2a-472b-bf00-b261e588f0b1`), `junior.ho@gmail.com` (`6ebfbe9a-cc80-48ed-accd-f0d1fa9a4fba`). | OPEN |
+| 2026-11-19 | The three 2.0 migrations were verified locally but not on the hosted project, so Explore, the event page and the public page had no tables to read. | Approved and applied one at a time to `ccbxqpsxfgqqrwpkofba` with verification after each. Additive only; no drops, no renames, no data deleted. Follow-up probe (inside `begin … rollback`, DB byte-identical after) covered the final-seat race, waitlist promotion, notification enqueue, member refusal of `event_roster` (`42501`) and owner access. | RESOLVED |
+| 2026-11-19 | Bootstrap gap: the project had **0** admin rows, so the `staff_roles` backfill created no owner and `grant_staff_role` had no one who could call it. | Seeded `jenventurag@gmail.com` (`3320beff-8f2a-472b-bf00-b261e588f0b1`) and `junior.ho@gmail.com` (`6ebfbe9a-cc80-48ed-accd-f0d1fa9a4fba`) as `owner`; `is_owner()` probe returns true for both. | RESOLVED |
 | 2026-11-18 | Four 1.0 creative assets are `WAITING_FOR_REVIEW` in submission `5ec00ea5-0f9d-4349-a0d3-709244994419`. | No action needed unless Apple rejects; re-check before the 2.0 submission. | WATCH |
 
 ---
