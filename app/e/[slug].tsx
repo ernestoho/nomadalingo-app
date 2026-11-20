@@ -5,7 +5,6 @@ import { CalendarDays, CalendarPlus, Clock, MapPin, Sparkles, Users } from 'luci
 import { AppScreen } from '@/components/AppScreen';
 import { Action, Copy, Heading, UI } from '@/components/Coastal';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
 import { useEventBySlug } from '@/lib/data/meetups';
@@ -43,12 +42,19 @@ export default function PublicEventScreen() {
   const isFull = seatsLeft === 0;
   const isPast = startsAt ? startsAt.getTime() < Date.now() : false;
   const isCancelled = Boolean(event?.cancelled_at);
+  // Seeded 1.0 rows can carry an empty description; an empty "El plan" heading
+  // reads like a broken page, so the whole block is conditional on real copy.
+  const planText = (event ? (es ? event.description_es : event.description_en) : '').trim();
 
   return (
     <AppScreen topInset={false}>
-      <RouteHeader title={es ? 'Encuentro' : 'Meetup'} fallback="/(tabs)" fallbackLabel={es ? 'Explorar' : 'Explore'} />
-
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {/*
+        A guest arrives here from a WhatsApp link and has never seen the app, so
+        there is no "back" to offer and no title to repeat. A brand bar plus the
+        language switch is the whole chrome; the event itself is the first thing
+        on screen, above the fold.
+      */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Copy bold size={13} style={{ color: UI.tealDarker, flex: 1 }}>
           NómadaLingo · Punta Cana
         </Copy>
@@ -172,7 +178,6 @@ export default function PublicEventScreen() {
               icon={Sparkles}
               title={es ? 'Idiomas' : 'Languages'}
               body={languagesLabel(event.languages, language)}
-              note={levelLabel(event.level, language)}
             />
             <Detail
               icon={Users}
@@ -228,8 +233,12 @@ export default function PublicEventScreen() {
           ) : null}
 
           <View style={{ gap: 12 }}>
-            <Heading size={24}>{es ? 'El plan' : 'The plan'}</Heading>
-            <Copy size={16}>{es ? event.description_es : event.description_en}</Copy>
+            {planText ? (
+              <>
+                <Heading size={24}>{es ? 'El plan' : 'The plan'}</Heading>
+                <Copy size={16}>{planText}</Copy>
+              </>
+            ) : null}
             <Copy muted size={14}>
               {es
                 ? 'Puedes venir solo: el equipo te presenta y te sienta en una mesa con gente de tu nivel.'
@@ -237,32 +246,40 @@ export default function PublicEventScreen() {
             </Copy>
           </View>
 
-          <Action
-            secondary
-            icon={CalendarPlus}
-            label={es ? 'Añadir a mi calendario' : 'Add to my calendar'}
-            onPress={() =>
-              void Linking.openURL(
-                calendarUrl({
-                  title: es ? event.title_es : event.title_en,
-                  startsAt: event.starts_at,
-                  endsAt: event.ends_at,
-                  location: `${venueName}${area ? `, ${area}` : ''}`,
-                  details: es ? event.description_es : event.description_en,
-                }),
-              )
-            }
-          />
-
-          {!user ? (
+          {isPast || isCancelled ? null : (
+            <Action
+              secondary
+              icon={CalendarPlus}
+              label={es ? 'Añadir a mi calendario' : 'Add to my calendar'}
+              onPress={() =>
+                void Linking.openURL(
+                  calendarUrl({
+                    title: es ? event.title_es : event.title_en,
+                    startsAt: event.starts_at,
+                    endsAt: event.ends_at,
+                    location: `${venueName}${area ? `, ${area}` : ''}`,
+                    details: planText,
+                  }),
+                )
+              }
+            />
+          )}
+          {isCancelled ? null : isPast ? (
+            <Action
+              secondary
+              icon={CalendarDays}
+              label={es ? 'Ver los próximos encuentros' : 'See upcoming meetups'}
+              onPress={() => router.replace('/(tabs)')}
+            />
+          ) : !user ? (
             <View style={{ backgroundColor: UI.tealLight, borderRadius: 20, padding: 18, gap: 12 }}>
               <Copy bold style={{ color: UI.tealDarker }}>
-                {es ? 'Reserva tu lugar gratis' : 'Reserve your free seat'}
+                {es ? 'Reserva tu lugar' : 'Reserve your seat'}
               </Copy>
               <Copy size={14} style={{ color: UI.tealDarker }}>
                 {es
-                  ? 'Crea tu cuenta en un minuto para reservar, entrar a la lista de espera y recibir el recordatorio.'
-                  : 'Create your account in a minute to RSVP, join the waitlist and get the reminder.'}
+                  ? 'Crea tu cuenta en un minuto para reservar, entrar a la lista de espera y recibir el recordatorio. Reservar aquí no cuesta nada.'
+                  : 'Create your account in a minute to RSVP, join the waitlist and get the reminder. Reserving here costs nothing.'}
               </Copy>
               <Action
                 icon={CalendarDays}

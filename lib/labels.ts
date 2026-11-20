@@ -6,7 +6,13 @@ import type { EventFormat, EventLevel } from '@/lib/data/meetups';
  * meet. `events.area` stores the label, so the filter matches on the same text
  * staff pick when they publish.
  */
-export const AREAS = ['Bávaro', 'Cap Cana', 'Punta Cana Village', 'Uvero Alto'] as const;
+export const AREAS = [
+  'Bávaro',
+  'El Cortecito',
+  'Punta Cana Village',
+  'Cap Cana',
+  'Uvero Alto',
+] as const;
 
 export const FORMATS: EventFormat[] = [
   'language_exchange',

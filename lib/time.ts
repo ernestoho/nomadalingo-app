@@ -46,8 +46,16 @@ export function eventDateTime(date: Date, language: AppLanguage) {
 }
 
 /** Costs are quoted in Dominican pesos at launch; free events carry no amount. */
+/**
+ * `0` is free and says so. `null` means the host has not published a price yet,
+ * which is not the same thing — telling a member "Gratis" and then asking them
+ * for a venue minimum at the door is the fastest way to lose their trust.
+ */
 export function formatCostDop(cost: number | null, language: AppLanguage) {
   if (cost === null || cost === undefined) {
+    return language === 'es' ? 'Costo por confirmar' : 'Cost to be confirmed';
+  }
+  if (cost === 0) {
     return language === 'es' ? 'Gratis' : 'Free';
   }
   try {
