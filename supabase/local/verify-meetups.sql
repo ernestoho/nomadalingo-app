@@ -500,4 +500,172 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Staff dashboard: drafts, reports, occurrences, metrics
+-- ---------------------------------------------------------------------------
+
+-- An assigned host is staff, so they can open the draft to review it before
+-- publishing. A member still cannot see it.
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  visible integer;
+begin
+  select count(*) into visible from public.events
+   where id = 'cccccccc-0000-0000-0000-000000000005';
+  if visible <> 1 then
+    raise exception 'FAIL: staff could not read the draft event (%)', visible;
+  end if;
+end
+$$;
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  visible integer;
+begin
+  select count(*) into visible from public.events
+   where id = 'cccccccc-0000-0000-0000-000000000005';
+  if visible <> 0 then
+    raise exception 'FAIL: a member read a draft event';
+  end if;
+end
+$$;
+reset role;
+
+-- A moderator lists reports; that is the whole point of the role.
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  visible integer;
+begin
+  select count(*) into visible from public.reports;
+  if visible < 1 then
+    raise exception 'FAIL: a moderator could not list reports';
+  end if;
+end
+$$;
+reset role;
+
+-- A member sees only their own reports, not the queue.
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  visible integer;
+begin
+  select count(*) into visible from public.reports;
+  if visible <> 0 then
+    raise exception 'FAIL: a member listed other people''s reports (%)', visible;
+  end if;
+end
+$$;
+reset role;
+
+-- Creating the next occurrence copies the series and starts as a draft.
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  occurrence uuid;
+  created public.events%rowtype;
+begin
+  occurrence := public.create_event_occurrence(
+    'bbbbbbbb-0000-0000-0000-000000000001',
+    '2026-12-10',
+    null,
+    'aaaaaaaa-0000-0000-0000-000000000001'
+  );
+
+  select * into created from public.events where id = occurrence;
+
+  if created.published then
+    raise exception 'FAIL: a new occurrence must start as a draft';
+  end if;
+  if created.series_id <> 'bbbbbbbb-0000-0000-0000-000000000001' then
+    raise exception 'FAIL: the occurrence lost its series link';
+  end if;
+  if created.capacity <> 2 then
+    raise exception 'FAIL: the occurrence should inherit default capacity, got %', created.capacity;
+  end if;
+  if extract(hour from created.starts_at at time zone 'America/Santo_Domingo') <> 19 then
+    raise exception 'FAIL: the occurrence time was not built in the series timezone';
+  end if;
+  if created.ends_at - created.starts_at <> interval '2 hours' then
+    raise exception 'FAIL: the occurrence duration is wrong';
+  end if;
+  if created.public_slug is null then
+    raise exception 'FAIL: the occurrence has no public slug';
+  end if;
+end
+$$;
+
+-- The same date twice must not silently create a second event.
+do $$
+begin
+  begin
+    perform public.create_event_occurrence(
+      'bbbbbbbb-0000-0000-0000-000000000001',
+      '2026-12-10',
+      null,
+      'aaaaaaaa-0000-0000-0000-000000000001'
+    );
+    raise exception 'FAIL: a duplicate occurrence was created';
+  exception
+    when unique_violation then null; -- expected
+  end;
+end
+$$;
+reset role;
+
+-- A member cannot schedule anything.
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+begin
+  begin
+    perform public.create_event_occurrence(
+      'bbbbbbbb-0000-0000-0000-000000000001',
+      '2026-12-17',
+      null,
+      'aaaaaaaa-0000-0000-0000-000000000001'
+    );
+    raise exception 'FAIL: a member created an event occurrence';
+  exception
+    when insufficient_privilege then null; -- expected: not_staff
+  end;
+end
+$$;
+reset role;
+
+-- Reporting is staff-only, and returns a row per format/language segment.
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', false);
+do $$
+declare
+  segments integer;
+begin
+  select count(*) into segments
+    from public.pilot_metrics(now() - interval '60 days', now() + interval '60 days');
+  if segments < 1 then
+    raise exception 'FAIL: pilot_metrics returned no segments';
+  end if;
+end
+$$;
+
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+do $$
+begin
+  begin
+    perform * from public.pilot_metrics();
+    raise exception 'FAIL: a member read pilot metrics';
+  exception
+    when insufficient_privilege then null; -- expected: not_staff
+  end;
+end
+$$;
+
 select 'verify-meetups: all assertions passed' as result;
