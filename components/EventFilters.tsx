@@ -1,11 +1,10 @@
 import { Pressable, ScrollView, View } from 'react-native';
 import { SlidersHorizontal } from 'lucide-react-native';
 
-import { Copy, UI } from '@/components/Coastal';
+import { Copy, SCREEN_PADDING, UI } from '@/components/Coastal';
 import type { EventFormat, EventLevel, ExploreFilters } from '@/lib/data/meetups';
 import type { AppLanguage } from '@/lib/i18n';
 import { AREAS, FORMATS, formatLabel, LEVELS, levelLabel } from '@/lib/labels';
-import { EVENT_TIME_ZONE } from '@/lib/time';
 
 export type DateWindow = 'week' | 'month' | 'all';
 
@@ -17,27 +16,16 @@ export type FilterState = {
   language?: 'es' | 'en';
 };
 
-// Punta Cana is UTC-4 all year (no daylight saving), so a fixed offset is exact.
-const EVENT_UTC_OFFSET = '-04:00';
 const DAY_MS = 86_400_000;
-
-/** The calendar date in Punta Cana, not on the member's device. */
-function puntaCanaDay(now: Date) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: EVENT_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
-}
 
 export function filtersFromState(state: FilterState, now = new Date()): ExploreFilters {
   const days = state.window === 'week' ? 7 : state.window === 'month' ? 30 : 180;
-  const from = new Date(`${puntaCanaDay(now)}T00:00:00${EVENT_UTC_OFFSET}`);
-  const to = new Date(from.getTime() + days * DAY_MS);
+  // The lower bound is the current instant, not midnight. Starting at midnight
+  // put a meetup that ended this morning back in front of a member as if they
+  // could still attend it.
   return {
-    from: from.toISOString(),
-    to: to.toISOString(),
+    from: now.toISOString(),
+    to: new Date(now.getTime() + days * DAY_MS).toISOString(),
     area: state.area,
     format: state.format,
     level: state.level,
@@ -159,10 +147,18 @@ function Row({ label, children }: { label: React.ReactNode; children: React.Reac
   return (
     <View style={{ gap: 6 }}>
       {label}
+      {/*
+        The row is a horizontal scroller, so it has to bleed past the screen
+        gutter: clipped inside it, the last chip was cut mid-word with nothing
+        to suggest it could be scrolled. Cancelling the gutter on both sides and
+        re-applying it to the content keeps the first chip aligned with the rest
+        of the screen while the row scrolls to the physical edge.
+      */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8, paddingRight: 8 }}
+        style={{ marginHorizontal: -SCREEN_PADDING }}
+        contentContainerStyle={{ gap: 8, paddingHorizontal: SCREEN_PADDING }}
       >
         {children}
       </ScrollView>

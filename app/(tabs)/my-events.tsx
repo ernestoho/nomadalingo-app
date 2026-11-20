@@ -4,6 +4,7 @@ import { CalendarDays, CalendarPlus, MapPin, X, type LucideIcon } from 'lucide-r
 import { Button } from 'heroui-native';
 
 import { AppScreen } from '@/components/AppScreen';
+import { ConfirmAction } from '@/components/ConfirmAction';
 import { UI } from '@/components/Coastal';
 import { EventCard } from '@/components/EventCard';
 import { StateView } from '@/components/StateView';
@@ -40,6 +41,17 @@ export default function MyEventsScreen() {
 
   const rows = groups[segment];
   const busy = cancelRsvp.isPending || leaveWaitlist.isPending;
+  // Cancelling is destructive and one tap away: the seat goes back to the group
+  // and rejoining can mean the waitlist queue. Ask first.
+  const [pendingCancel, setPendingCancel] = useState<MyEvent | null>(null);
+  const confirmCancel = () => {
+    if (!pendingCancel) return;
+    const { event, status } = pendingCancel;
+    if (status === 'waitlisted') leaveWaitlist.mutate(event.id);
+    else cancelRsvp.mutate(event.id);
+    setPendingCancel(null);
+  };
+  const leavingWaitlist = pendingCancel?.status === 'waitlisted';
 
   return (
     <AppScreen
@@ -102,15 +114,54 @@ export default function MyEventsScreen() {
               row={row}
               language={language}
               busy={busy}
-              onCancel={() =>
-                row.status === 'waitlisted'
-                  ? leaveWaitlist.mutate(row.event.id)
-                  : cancelRsvp.mutate(row.event.id)
-              }
+              onCancel={() => setPendingCancel(row)}
             />
           ))}
         </View>
       )}
+
+      <ConfirmAction
+        open={Boolean(pendingCancel)}
+        onClose={() => setPendingCancel(null)}
+        pending={busy}
+        title={
+          leavingWaitlist
+            ? es
+              ? '¿Salir de la lista de espera?'
+              : 'Leave the waitlist?'
+            : es
+              ? '¿Cancelar tu reserva?'
+              : 'Cancel your RSVP?'
+        }
+        message={
+          leavingWaitlist
+            ? es
+              ? 'Pierdes tu posición en la fila y tendrás que volver a entrar por el final.'
+              : 'You lose your place in the queue and would rejoin at the back.'
+            : es
+              ? 'Tu lugar vuelve al grupo. Si el encuentro se llena, tendrás que entrar a la lista de espera.'
+              : 'Your seat goes back to the group. If the meetup fills up, you would join the waitlist.'
+        }
+        confirmLabel={
+          leavingWaitlist
+            ? es
+              ? 'Sí, salir'
+              : 'Yes, leave'
+            : es
+              ? 'Sí, cancelar'
+              : 'Yes, cancel'
+        }
+        cancelLabel={
+          leavingWaitlist
+            ? es
+              ? 'Mantener mi lugar'
+              : 'Keep my place'
+            : es
+              ? 'Mantener mi reserva'
+              : 'Keep my RSVP'
+        }
+        onConfirm={confirmCancel}
+      />
     </AppScreen>
   );
 }

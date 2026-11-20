@@ -33,7 +33,9 @@ export function useExploreEvents(filters: ExploreFilters) {
         .eq('published', true)
         .eq('visibility', 'public')
         .is('cancelled_at', null)
-        .gte('starts_at', filters.from)
+        // ends_at, not starts_at: a meetup already underway is still worth
+        // showing — someone can walk over now — but one that has finished is not.
+        .gte('ends_at', filters.from)
         .lte('starts_at', filters.to)
         .order('starts_at')
         .limit(100);

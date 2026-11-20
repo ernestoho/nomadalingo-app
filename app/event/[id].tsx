@@ -18,6 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/components/AppScreen';
+import { ConfirmAction } from '@/components/ConfirmAction';
 import { Action, Copy, Heading, UI, layout } from '@/components/Coastal';
 import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
@@ -70,9 +71,22 @@ export default function EventDetailScreen() {
   const area = venue?.area || event?.area || '';
   const seatsLeft = event ? Math.max(event.capacity - event.rsvp_count, 0) : 0;
   const isFull = seatsLeft === 0;
+  // Giving up a seat is one tap away and can send a member to the back of the
+  // waitlist, so leaving asks first; claiming a seat does not.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const requestAct = () => {
+    if (!user) {
+      router.push('/(auth)');
+      return;
+    }
+    if (seat?.status) {
+      setConfirmOpen(true);
+      return;
+    }
+    void act();
+  };
 
-  const act = async () => {
-    setActionError('');
+  const act = async () => {    setActionError('');
     setNotice('');
     if (!user) {
       router.push('/(auth)');
@@ -390,6 +404,51 @@ export default function EventDetailScreen() {
         )}
       </AppScreen>
 
+      <ConfirmAction
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        pending={pending}
+        title={
+          seat?.status === 'waitlisted'
+            ? es
+              ? '¿Salir de la lista de espera?'
+              : 'Leave the waitlist?'
+            : es
+              ? '¿Cancelar tu reserva?'
+              : 'Cancel your RSVP?'
+        }
+        message={
+          seat?.status === 'waitlisted'
+            ? es
+              ? 'Pierdes tu posición en la fila y tendrás que volver a entrar por el final.'
+              : 'You lose your place in the queue and would rejoin at the back.'
+            : es
+              ? 'Tu lugar vuelve al grupo. Si el encuentro se llena, tendrás que entrar a la lista de espera.'
+              : 'Your seat goes back to the group. If the meetup fills up, you would join the waitlist.'
+        }
+        confirmLabel={
+          seat?.status === 'waitlisted'
+            ? es
+              ? 'Sí, salir'
+              : 'Yes, leave'
+            : es
+              ? 'Sí, cancelar'
+              : 'Yes, cancel'
+        }
+        cancelLabel={
+          seat?.status === 'waitlisted'
+            ? es
+              ? 'Mantener mi lugar'
+              : 'Keep my place'
+            : es
+              ? 'Mantener mi reserva'
+              : 'Keep my RSVP'
+        }
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void act();
+        }}
+      />
       {event && !loading && !error ? (
         <View style={{ backgroundColor: UI.surface, borderTopWidth: 1, borderTopColor: UI.border }}>
           <View
@@ -443,10 +502,10 @@ export default function EventDetailScreen() {
                               ? 'Unirme a la lista de espera'
                               : 'Join the waitlist'
                             : es
-                              ? 'Reservar gratis'
-                              : 'RSVP free'
+                              ? 'Reservar mi lugar'
+                              : 'Reserve my seat'
                 }
-                onPress={() => void act()}
+                onPress={() => requestAct()}
               />
             )}
           </View>

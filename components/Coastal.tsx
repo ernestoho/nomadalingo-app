@@ -13,12 +13,14 @@ export const UI = {
   goldLight: '#F5EADB',
   danger: '#B63132',
 } as const;
+/** The gutter every screen uses, so full-bleed rows can cancel it exactly. */
+export const SCREEN_PADDING = 22;
 export const layout = {
   content: {
     width: '100%',
     maxWidth: 760,
     alignSelf: 'center',
-    padding: 22,
+    padding: SCREEN_PADDING,
     gap: 24,
     paddingBottom: 36,
   },
