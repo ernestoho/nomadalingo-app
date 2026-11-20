@@ -15,6 +15,9 @@
  *   --local-storage=<k>=<v>  seed a storage key, then reload (e.g. language)
  *   --click=<text>           press the first element whose text matches
  *   --wait=<ms>              extra settle time after the click
+ *   --then=<path>            navigate to a path after storage is seeded, so a
+ *                            deep link is opened by an already signed-in app
+ *                            (on a cold load the router resolves "/" first)
  */
 
 import { writeFile } from 'node:fs/promises';
@@ -30,6 +33,8 @@ const clickTexts = process.argv
   .map((arg) => arg.slice('--click='.length));
 const waitArg = process.argv.find((arg) => arg.startsWith('--wait='));
 const extraWait = waitArg ? Number(waitArg.split('=')[1]) : 0;
+const thenArg = process.argv.find((arg) => arg.startsWith('--then='));
+const thenPath = thenArg ? thenArg.slice('--then='.length) : null;
 const storageArgs = process.argv
   .filter((arg) => arg.startsWith('--local-storage='))
   .map((arg) => {
@@ -103,6 +108,13 @@ if (storageArgs.length) {
     .join(';');
   await send('Runtime.evaluate', { expression: assignments });
   await send('Page.reload', { ignoreCache: false });
+  await sleep(7000);
+}
+
+if (thenPath) {
+  // Storage is in place, so the router can resolve a private route as a member
+  // instead of bouncing through the unauthenticated redirect on first paint.
+  await send('Page.navigate', { url: new URL(thenPath, url).toString() });
   await sleep(7000);
 }
 

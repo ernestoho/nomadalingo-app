@@ -1,4 +1,5 @@
 import type { AppLanguage } from '@/lib/i18n';
+import type { Enums } from '@/lib/database.types';
 import type { EventFormat, EventLevel } from '@/lib/data/meetups';
 
 /**
@@ -59,8 +60,30 @@ export function levelLabel(level: EventLevel, language: AppLanguage) {
   }
 }
 
-export function languageLabel(code: string, language: AppLanguage) {
+/**
+ * How at ease someone is practising a language, which is not the same question
+ * as which level they are at. It is what lets a host seat a nervous first-timer
+ * with someone patient instead of dropping them into a fast table.
+ */
+export const COMFORT_LEVELS: Enums<'practice_comfort'>[] = [
+  'first_time',
+  'some_experience',
+  'confident',
+];
+
+export function comfortLabel(level: Enums<'practice_comfort'>, language: AppLanguage) {
   const es = language === 'es';
+  switch (level) {
+    case 'first_time':
+      return es ? 'Apenas empiezo' : 'Just starting';
+    case 'confident':
+      return es ? 'Me siento cómodo' : 'Confident';
+    default:
+      return es ? 'Con algo de ayuda' : 'Some experience';
+  }
+}
+
+export function languageLabel(code: string, language: AppLanguage) {  const es = language === 'es';
   if (code === 'es') return es ? 'Español' : 'Spanish';
   if (code === 'en') return es ? 'Inglés' : 'English';
   return code.toUpperCase();

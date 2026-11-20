@@ -148,6 +148,7 @@ export function useMvpActions() {
         spoken_languages: string[];
         learning_languages: string[];
         learning_level: Enums<'language_level'>;
+        comfort_level: Enums<'practice_comfort'>;
         bio: string;
         adult_confirmed_at: string | null;
         onboarding_completed_at: string | null;

@@ -3,15 +3,17 @@ import { View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Check } from 'lucide-react-native';
 import { AppScreen } from '@/components/AppScreen';
-import { Heading, ProfileAvatar, UI } from '@/components/Coastal';
+import { Copy, Heading, ProfileAvatar, UI } from '@/components/Coastal';
 import { BRAND_FONTS } from '@/lib/brand';
 import { Button, FieldError, Input, Label, TextArea, TextField } from 'heroui-native';
 import { router } from 'expo-router';
 
 import { useAuth } from '@/lib/auth';
+import type { Enums } from '@/lib/database.types';
 import { useMvpActions } from '@/lib/data/mvp';
 import { useI18n } from '@/lib/i18n';
 import { errorText } from '@/lib/content-policy';
+import { COMFORT_LEVELS, comfortLabel } from '@/lib/labels';
 
 const LANGUAGES = ['Español', 'English', 'Français', 'Português'];
 
@@ -51,6 +53,9 @@ export default function OnboardingScreen() {
   const [bio, setBio] = useState('');
   const [spoken, setSpoken] = useState<string[]>([]);
   const [learning, setLearning] = useState<string[]>([]);
+  // Asked, not assumed. A member who says they are just starting gets seated
+  // differently from one who is comfortable, and hosts rely on that.
+  const [comfort, setComfort] = useState<Enums<'practice_comfort'>>('some_experience');
   const [adult, setAdult] = useState(false);
   const [error, setError] = useState('');
 
@@ -72,6 +77,7 @@ export default function OnboardingScreen() {
         spoken_languages: spoken,
         learning_languages: learning,
         learning_level: 'beginner',
+        comfort_level: comfort,
         bio: bio.trim(),
         adult_confirmed_at: now,
         onboarding_completed_at: now,
@@ -117,6 +123,33 @@ export default function OnboardingScreen() {
           selected={learning}
           onToggle={(value) => toggleChoice(learning, setLearning, value)}
         />
+      </View>
+      <View className="gap-3">
+        <View style={{ gap: 2 }}>
+          <Label>
+            {language === 'es' ? '¿Cómo te sientes al practicar?' : 'How do you feel practising?'}
+          </Label>
+          <Copy size={12} muted>
+            {language === 'es'
+              ? 'Nos ayuda a sentarte con gente de tu ritmo.'
+              : 'It helps us seat you with people at your pace.'}
+          </Copy>
+        </View>
+        <View className="flex-row flex-wrap gap-2">
+          {COMFORT_LEVELS.map((level) => (
+            <Button
+              key={level}
+              size="sm"
+              variant={comfort === level ? 'primary' : 'secondary'}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setComfort(level);
+              }}
+            >
+              <Button.Label>{comfortLabel(level, language)}</Button.Label>
+            </Button>
+          ))}
+        </View>
       </View>
       <TextField>
         <Label>Bio</Label>

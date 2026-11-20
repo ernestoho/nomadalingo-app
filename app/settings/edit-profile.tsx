@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { FieldError, Input, Label, TextArea, TextField } from 'heroui-native';
+import { Button, FieldError, Input, Label, TextArea, TextField } from 'heroui-native';
 import { Check, Save } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { AppScreen } from '@/components/AppScreen';
@@ -9,8 +9,10 @@ import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
 import { useMvpActions, useProfile } from '@/lib/data/mvp';
+import type { Enums } from '@/lib/database.types';
 import { useI18n } from '@/lib/i18n';
 import { errorText } from '@/lib/content-policy';
+import { COMFORT_LEVELS, comfortLabel } from '@/lib/labels';
 import { BRAND_FONTS } from '@/lib/brand';
 
 export default function EditProfileScreen() {
@@ -21,12 +23,14 @@ export default function EditProfileScreen() {
   const { saveProfile } = useMvpActions();
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
+  const [comfort, setComfort] = useState<Enums<'practice_comfort'>>('some_experience');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     if (profile) {
       setName(profile.display_name);
       setBio(profile.bio);
+      setComfort(profile.comfort_level);
     }
   }, [profile]);
   const save = async () => {
@@ -41,6 +45,7 @@ export default function EditProfileScreen() {
         spoken_languages: profile.spoken_languages,
         learning_languages: profile.learning_languages,
         learning_level: profile.learning_level,
+        comfort_level: comfort,
         adult_confirmed_at: profile.adult_confirmed_at,
         onboarding_completed_at: profile.onboarding_completed_at,
       });
@@ -108,6 +113,30 @@ export default function EditProfileScreen() {
               {bio.length}/280
             </Copy>
           </TextField>
+          <View style={{ gap: 10 }}>
+            <Label>{es ? '¿Cómo te sientes al practicar?' : 'How do you feel practising?'}</Label>
+            <View className="flex-row flex-wrap gap-2">
+              {COMFORT_LEVELS.map((level) => (
+                <Button
+                  key={level}
+                  size="sm"
+                  variant={comfort === level ? 'primary' : 'secondary'}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setComfort(level);
+                    setSaved(false);
+                  }}
+                >
+                  <Button.Label>{comfortLabel(level, language)}</Button.Label>
+                </Button>
+              ))}
+            </View>
+            <Copy muted size={12}>
+              {es
+                ? 'Los anfitriones lo usan para sentarte con gente de tu ritmo.'
+                : 'Hosts use this to seat you with people at your pace.'}
+            </Copy>
+          </View>
           {error ? <FieldError>{error}</FieldError> : null}
           <Action
             icon={Save}
