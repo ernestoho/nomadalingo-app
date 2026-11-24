@@ -14,6 +14,7 @@ const PRIVATE_ROUTE_ROOTS = new Set([
   'people',
   'person',
   'settings',
+  'staff',
 ]);
 
 export function AuthRouteGuard({ children }: PropsWithChildren) {

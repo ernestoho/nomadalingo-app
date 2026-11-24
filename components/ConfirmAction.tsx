@@ -31,7 +31,12 @@ export function ConfirmAction({
     >
       <Dialog.Portal>
         <Dialog.Overlay />
-        <Dialog.Content className="gap-5 rounded-3xl p-6" style={{ width: '90%', maxWidth: 440 }}>
+        {/* The portal centres vertically but not horizontally; without this the
+            dialog pins itself to the left edge of a desktop window. */}
+        <Dialog.Content
+          className="gap-5 rounded-3xl p-6"
+          style={{ width: '90%', maxWidth: 440, alignSelf: 'center' }}
+        >
           <Dialog.Title style={{ fontFamily: BRAND_FONTS.display, fontSize: 25 }}>
             {title}
           </Dialog.Title>

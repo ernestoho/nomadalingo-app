@@ -82,6 +82,75 @@ export function mapsUrl(input: {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
+/**
+ * The wall clock a host thinks in, not the one their laptop is set to.
+ *
+ * Staff edit "Saturday 09:30 in El Cortecito". On a device in another zone the
+ * naive `new Date(`${date}T${time}`)` would shift the meetup by the difference,
+ * so both directions go through the event time zone.
+ */
+export function eventWallClock(iso: string) {
+  const date = new Date(iso);
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: EVENT_TIME_ZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const value = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((part) => part.type === type)?.value ?? '';
+    const hour = value('hour') === '24' ? '00' : value('hour');
+    return {
+      date: `${value('year')}-${value('month')}-${value('day')}`,
+      time: `${hour}:${value('minute')}`,
+    };
+  } catch {
+    const fallback = date.toISOString();
+    return { date: fallback.slice(0, 10), time: fallback.slice(11, 16) };
+  }
+}
+
+function zoneOffsetMinutes(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(date);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value ?? '0');
+  const asUtc = Date.UTC(
+    read('year'),
+    read('month') - 1,
+    read('day'),
+    read('hour') % 24,
+    read('minute'),
+    read('second'),
+  );
+  return (asUtc - date.getTime()) / 60000;
+}
+
+/** `2026-11-28` + `09:30` in Punta Cana → an ISO instant. */
+export function wallClockToIso(date: string, time: string, timeZone = EVENT_TIME_ZONE) {
+  const [year, month, day] = date.split('-').map(Number);
+  const [hour, minute] = time.split(':').map(Number);
+  if (!year || !month || !day || Number.isNaN(hour) || Number.isNaN(minute)) return null;
+
+  const guess = Date.UTC(year, month - 1, day, hour, minute);
+  // Two passes so a zone with daylight saving still lands on the right side.
+  let instant = guess - zoneOffsetMinutes(new Date(guess), timeZone) * 60000;
+  instant = guess - zoneOffsetMinutes(new Date(instant), timeZone) * 60000;
+  return new Date(instant).toISOString();
+}
+
 /** A calendar entry the member can save without installing anything. */
 function icalStamp(value: string) {
   return `${new Date(value).toISOString().replace(/[-:]/g, '').split('.')[0]}Z`;

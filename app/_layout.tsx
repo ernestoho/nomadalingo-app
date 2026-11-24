@@ -114,6 +114,7 @@ export default function RootLayout() {
                   <Stack.Screen name="person/[id]" />
                   <Stack.Screen name="chat/[id]" />
                   <Stack.Screen name="settings/index" />
+                  <Stack.Screen name="staff" />
                 </Stack>
               </AuthRouteGuard>
               {!isLaunchRoute && <InstallPrompt />}
