@@ -668,4 +668,216 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Staff communications: announce_to_event + staff_outbox
+--
+-- The outbox is per-recipient and members can only read their own rows, so the
+-- dashboard reads it through staff_outbox(). Announcing fans out one row per
+-- recipient in their own interface language, stamped with a shared
+-- broadcast_id.
+-- ---------------------------------------------------------------------------
+
+insert into public.events (id, title_es, title_en, starts_at, ends_at, location_name, area,
+                           capacity, published, venue_id, format, languages, cost_dop, created_by)
+values (
+  'cccccccc-0000-0000-0000-000000000006', 'Anuncio', 'Announcement',
+  now() + interval '4 days', now() + interval '4 days 2 hours',
+  'Cafe Punta Cana', 'Bávaro', 10, true,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'networking', array['es','en'], 0,
+  '22222222-2222-2222-2222-222222222222'
+);
+
+insert into public.event_rsvps (event_id, user_id) values
+  ('cccccccc-0000-0000-0000-000000000006', '55555555-5555-5555-5555-555555555555'),
+  ('cccccccc-0000-0000-0000-000000000006', '66666666-6666-6666-6666-666666666666');
+insert into public.event_waitlist (event_id, user_id)
+values ('cccccccc-0000-0000-0000-000000000006', '77777777-7777-7777-7777-777777777777');
+
+-- Bruno's interface is English, so his copy of the announcement is English.
+update public.profiles set locale = 'en' where id = '66666666-6666-6666-6666-666666666666';
+
+-- A member can neither announce nor read the outbox.
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+begin
+  begin
+    perform * from public.staff_outbox();
+    raise exception 'FAIL: a member read the staff outbox';
+  exception
+    when insufficient_privilege then null; -- expected: not_staff
+  end;
+  begin
+    perform public.announce_to_event(
+      'cccccccc-0000-0000-0000-000000000006', 'x', 'x', 'y', 'y');
+    raise exception 'FAIL: a member announced to an event';
+  exception
+    when insufficient_privilege then null; -- expected: not_event_staff
+  end;
+end
+$$;
+reset role;
+
+-- A moderator is staff, but runs no event: the outbox shows them nothing.
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  visible integer;
+begin
+  select count(*) into visible from public.staff_outbox();
+  if visible <> 0 then
+    raise exception 'FAIL: a moderator read another event''s outbox (%)', visible;
+  end if;
+end
+$$;
+reset role;
+
+-- A host who is not assigned to this event cannot announce to it.
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+begin
+  begin
+    perform public.announce_to_event(
+      'cccccccc-0000-0000-0000-000000000006', 'x', 'x', 'y', 'y');
+    raise exception 'FAIL: an unassigned host announced to an event';
+  exception
+    when insufficient_privilege then null; -- expected: not_event_staff
+  end;
+end
+$$;
+reset role;
+
+-- The organizer announces. Three recipients: two reservations and one
+-- waitlisted member, each in their own locale.
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+declare
+  sent integer;
+  batch record;
+begin
+  sent := public.announce_to_event(
+    'cccccccc-0000-0000-0000-000000000006',
+    'Cambio de mesa',
+    'Table change',
+    'Nos vemos en la terraza.',
+    'See you at the terrace.'
+  );
+
+  if sent <> 3 then
+    raise exception 'FAIL: the announcement reached % recipients, expected 3', sent;
+  end if;
+
+  -- One fan-out is one line in the dashboard's outbox view. (The raw table
+  -- itself stays invisible: RLS shows a member only their own rows, and staff
+  -- read through this RPC.)
+  if (select count(*) from public.staff_outbox(
+        'cccccccc-0000-0000-0000-000000000006')) <> 1 then
+    raise exception 'FAIL: staff_outbox did not group the broadcast into one row';
+  end if;
+
+  select * into batch from public.staff_outbox(
+    'cccccccc-0000-0000-0000-000000000006');
+  if batch.recipients <> 3 or batch.pending <> 3 or batch.failed <> 0 then
+    raise exception 'FAIL: grouped delivery state is wrong (%/%/%)',
+      batch.recipients, batch.pending, batch.failed;
+  end if;
+  if batch.payload->>'title_en' <> 'Table change'
+     or batch.payload->>'body_es' <> 'Nos vemos en la terraza.' then
+    raise exception 'FAIL: the grouped payload lost the message text';
+  end if;
+  if batch.event_title_en <> 'Announcement' then
+    raise exception 'FAIL: the grouped row lost the event title';
+  end if;
+
+  -- An empty announcement is refused, and announces nothing.
+  begin
+    perform public.announce_to_event(
+      'cccccccc-0000-0000-0000-000000000006', '', '', '   ', '');
+    raise exception 'FAIL: an empty announcement was accepted';
+  exception
+    when others then
+      if sqlerrm not like 'announcement_empty%' then
+        raise exception 'FAIL: empty announcement failed with %', sqlerrm;
+      end if;
+  end;
+
+  -- An unknown event is refused.
+  begin
+    perform public.announce_to_event(
+      'cccccccc-0000-0000-0000-000000000099', 'x', 'x', 'y', 'y');
+    raise exception 'FAIL: announced to a nonexistent event';
+  exception
+    when others then
+      if sqlerrm not like 'event_not_found%' then
+        raise exception 'FAIL: unknown event failed with %', sqlerrm;
+      end if;
+  end;
+
+  -- An event nobody has joined has no one to announce to; that is a zero, not
+  -- an error, and it writes nothing.
+  sent := public.announce_to_event(
+    'cccccccc-0000-0000-0000-000000000005', 'Hola', 'Hello', 'Cuerpo', 'Body');
+  if sent <> 0 then
+    raise exception 'FAIL: announcing to an empty event reached % people', sent;
+  end if;
+end
+$$;
+reset role;
+
+-- Raw-table checks run as the owner of the database, outside RLS — the same
+-- way the delivery worker will see the queue.
+do $$
+declare
+  batch_count integer;
+  distinct_ids integer;
+  sample_id uuid;
+  locales text;
+  empty integer;
+  detail jsonb;
+begin
+  select count(*), count(distinct broadcast_id),
+         (select broadcast_id from public.notification_outbox
+           where event_id = 'cccccccc-0000-0000-0000-000000000006'
+             and kind = 'event_announcement'
+           limit 1)
+    into batch_count, distinct_ids, sample_id
+    from public.notification_outbox
+   where event_id = 'cccccccc-0000-0000-0000-000000000006'
+     and kind = 'event_announcement';
+  if batch_count <> 3 or distinct_ids <> 1 or sample_id is null then
+    raise exception 'FAIL: the fan-out did not share one broadcast_id (% rows, % ids)', batch_count, distinct_ids;
+  end if;
+
+  select string_agg(locale, ',' order by locale) into locales
+    from public.notification_outbox
+   where broadcast_id = sample_id;
+  if locales <> 'en,es,es' then
+    raise exception 'FAIL: locales were not per recipient, got %', locales;
+  end if;
+
+  select count(*) into empty
+    from public.notification_outbox
+   where event_id = 'cccccccc-0000-0000-0000-000000000005';
+  if empty <> 0 then
+    raise exception 'FAIL: an announcement with no audience wrote % rows', empty;
+  end if;
+
+  -- The audit trail recorded the fan-out with its recipient count.
+  select jsonb_agg(a.detail) into detail
+    from public.audit_log a
+   where a.action = 'event.announced'
+     and a.target_id = 'cccccccc-0000-0000-0000-000000000006';
+  if detail is null then
+    raise exception 'FAIL: the announcement left no audit row';
+  end if;
+  if (select count(*) from jsonb_array_elements(detail) e
+       where e->>'recipients' = '3') <> 1 then
+    raise exception 'FAIL: the audit row lost the recipient count';
+  end if;
+end
+$$;
+
 select 'verify-meetups: all assertions passed' as result;

@@ -335,14 +335,14 @@ isOneToOne: false
                   ]
                 },"notification_outbox": {
                   Row: {
-                    "attempts": number,"created_at": string,"event_id": string | null,"id": string,"kind": Database["public"]['Enums']["notification_kind"],"last_error": string | null,"locale": string,"payload": NonNullable<Json>,"sent_at": string | null,"state": Database["public"]['Enums']["notification_state"],"user_id": string | null
+                    "attempts": number,"broadcast_id": string | null,"created_at": string,"event_id": string | null,"id": string,"kind": Database["public"]['Enums']["notification_kind"],"last_error": string | null,"locale": string,"payload": NonNullable<Json>,"sent_at": string | null,"state": Database["public"]['Enums']["notification_state"],"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"created_at"?: string,"event_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["notification_kind"],"last_error"?: string | null,"locale"?: string,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"state"?: Database["public"]['Enums']["notification_state"],"user_id"?: string | null
+                    "attempts"?: number,"broadcast_id"?: string | null,"created_at"?: string,"event_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["notification_kind"],"last_error"?: string | null,"locale"?: string,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"state"?: Database["public"]['Enums']["notification_state"],"user_id"?: string | null
                   }
                   Update: {
-                    "attempts"?: number,"created_at"?: string,"event_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["notification_kind"],"last_error"?: string | null,"locale"?: string,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"state"?: Database["public"]['Enums']["notification_state"],"user_id"?: string | null
+                    "attempts"?: number,"broadcast_id"?: string | null,"created_at"?: string,"event_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["notification_kind"],"last_error"?: string | null,"locale"?: string,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"state"?: Database["public"]['Enums']["notification_state"],"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -472,6 +472,9 @@ isOneToOne: false
             "accept_chat_request":
 { Args: { "target_request_id": string }; Returns: string
                            },
+"announce_to_event":
+{ Args: { "body_en": string,"body_es": string,"target_event_id": string,"title_en": string,"title_es": string }; Returns: number
+                           },
 "assert_can_rsvp":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -519,6 +522,9 @@ isOneToOne: false
                            },
 "create_chat_request":
 { Args: { "target_recipient_id": string }; Returns: string
+                           },
+"create_event_occurrence":
+{ Args: { "new_capacity"?: number,"new_venue_id"?: string,"target_date": string,"target_series_id": string }; Returns: string
                            },
 "dearmor":
 { Args: { "": string }; Returns: string
@@ -587,6 +593,9 @@ isOneToOne: false
 "pgp_armor_headers":
 { Args: { "": string }; Returns: Record<string, unknown>[]
                            },
+"pilot_metrics":
+{ Args: { "target_from"?: string,"target_to"?: string }; Returns: { "checked_in": number,"converted": number,"events": number,"format": Database["public"]['Enums']["event_format"],"introductions": number,"language": string,"repeat_members": number,"rsvps": number,"unique_members": number }[]
+                           },
 "profiles_are_blocked":
 { Args: { "other_user_id": string }; Returns: boolean
                            },
@@ -620,6 +629,9 @@ isOneToOne: false
 "slugify":
 { Args: { "input": string }; Returns: string
                            },
+"staff_outbox":
+{ Args: { "target_event_id"?: string }; Returns: { "created_at": string,"event_id": string,"event_title_en": string,"event_title_es": string,"failed": number,"id": string,"kind": Database["public"]['Enums']["notification_kind"],"payload": Json,"pending": number,"recipient_name": string,"recipients": number }[]
+                           },
 "start_direct_conversation":
 { Args: { "other_user_id": string }; Returns: string
                            },
@@ -634,7 +646,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "attendance_method": "host"|"self"|"walk_in","chat_request_status": "pending"|"accepted"|"declined"|"cancelled","event_format": "language_exchange"|"cowork"|"networking"|"social"|"outdoor"|"workshop"|"other","event_level": "all_levels"|"beginner"|"intermediate"|"advanced","event_visibility": "public"|"unlisted"|"invite_only","language_level": "beginner"|"intermediate"|"advanced","notification_kind": "rsvp_confirmed"|"waitlist_joined"|"waitlist_promoted"|"waitlist_expired"|"event_reminder"|"event_updated"|"event_cancelled"|"introduction","notification_state": "pending"|"sent"|"failed"|"skipped","practice_comfort": "first_time"|"some_experience"|"confident","profile_role": "member"|"admin","report_reason": "harassment"|"spam"|"hate"|"sexual_content"|"impersonation"|"other","report_status": "open"|"reviewing"|"resolved"|"dismissed","staff_role": "owner"|"organizer"|"host"|"moderator"
+            "attendance_method": "host"|"self"|"walk_in","chat_request_status": "pending"|"accepted"|"declined"|"cancelled","event_format": "language_exchange"|"cowork"|"networking"|"social"|"outdoor"|"workshop"|"other","event_level": "all_levels"|"beginner"|"intermediate"|"advanced","event_visibility": "public"|"unlisted"|"invite_only","language_level": "beginner"|"intermediate"|"advanced","notification_kind": "rsvp_confirmed"|"waitlist_joined"|"waitlist_promoted"|"waitlist_expired"|"event_reminder"|"event_updated"|"event_cancelled"|"introduction"|"event_announcement","notification_state": "pending"|"sent"|"failed"|"skipped","practice_comfort": "first_time"|"some_experience"|"confident","profile_role": "member"|"admin","report_reason": "harassment"|"spam"|"hate"|"sexual_content"|"impersonation"|"other","report_status": "open"|"reviewing"|"resolved"|"dismissed","staff_role": "owner"|"organizer"|"host"|"moderator"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -750,7 +762,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "attendance_method": ["host", "self", "walk_in"],"chat_request_status": ["pending", "accepted", "declined", "cancelled"],"event_format": ["language_exchange", "cowork", "networking", "social", "outdoor", "workshop", "other"],"event_level": ["all_levels", "beginner", "intermediate", "advanced"],"event_visibility": ["public", "unlisted", "invite_only"],"language_level": ["beginner", "intermediate", "advanced"],"notification_kind": ["rsvp_confirmed", "waitlist_joined", "waitlist_promoted", "waitlist_expired", "event_reminder", "event_updated", "event_cancelled", "introduction"],"notification_state": ["pending", "sent", "failed", "skipped"],"practice_comfort": ["first_time", "some_experience", "confident"],"profile_role": ["member", "admin"],"report_reason": ["harassment", "spam", "hate", "sexual_content", "impersonation", "other"],"report_status": ["open", "reviewing", "resolved", "dismissed"],"staff_role": ["owner", "organizer", "host", "moderator"]
+            "attendance_method": ["host", "self", "walk_in"],"chat_request_status": ["pending", "accepted", "declined", "cancelled"],"event_format": ["language_exchange", "cowork", "networking", "social", "outdoor", "workshop", "other"],"event_level": ["all_levels", "beginner", "intermediate", "advanced"],"event_visibility": ["public", "unlisted", "invite_only"],"language_level": ["beginner", "intermediate", "advanced"],"notification_kind": ["rsvp_confirmed", "waitlist_joined", "waitlist_promoted", "waitlist_expired", "event_reminder", "event_updated", "event_cancelled", "introduction", "event_announcement"],"notification_state": ["pending", "sent", "failed", "skipped"],"practice_comfort": ["first_time", "some_experience", "confident"],"profile_role": ["member", "admin"],"report_reason": ["harassment", "spam", "hate", "sexual_content", "impersonation", "other"],"report_status": ["open", "reviewing", "resolved", "dismissed"],"staff_role": ["owner", "organizer", "host", "moderator"]
           }
         }
 } as const
