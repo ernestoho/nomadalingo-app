@@ -159,19 +159,19 @@ switches. Accounts, RSVPs, conversations and reports survive untouched.
 | Object | Change | Why |
 | --- | --- | --- |
 | `venues` | new table: name, area, address, lat, lng, parking/accessibility/gated notes (ES/EN) | map pin, practical arrival notes |
-| `events` | add `venue_id`, `format`, `level`, `language_pair`, `cost_dop`, `cost_note_es/en`, `public_slug`, `visibility` (`public` at launch), `series_id` | listing fields, share links, series |
+| `events` | add `venue_id`, `series_id`, `format`, `level`, `languages` (array), `cost_dop`, `cost_note_es/en`, `public_slug`, `visibility` (`public` at launch), `cancelled_at`, `cancel_reason_es/en` | listing fields, share links, series |
 | `event_series` | new: title ES/EN, format, default capacity, cadence, host | recurring programme |
 | `event_waitlist` | new: `(event_id, user_id, created_at)`, unique per user | first-come-first-served queue |
 | `join_waitlist` / `leave_waitlist` | new RPCs; promotion inside `cancel_event_rsvp` and capacity increase | queue integrity under concurrency |
-| `event_attendance` | new: `rsvp_id`, `checked_in_at`, `checked_in_by`, `method` (`host` / `self` / `walk_in`) | check-in + pilot metrics |
+| `event_attendance` | new: `(event_id, user_id)`, `checked_in_at`, `checked_in_by`, `method` (`host` / `self` / `walk_in`) | check-in + pilot metrics |
 | `event_optins` | new: `(event_id, user_id, discoverable)` | post-event introductions |
 | `staff_roles` | new: `(user_id, role, granted_by)` | owner / organizer / host / moderator |
 | `audit_log` | new: actor, action, target, before/after, at | privileged-action trail |
-| `notification_outbox` | new: template, audience, locale, state, sent_at, error | confirmations, reminders, promotions, delivery status |
+| `notification_outbox` | new: `kind`, `event_id`, `user_id`, `locale`, `payload` jsonb, `state`, `attempts`, `last_error`, `sent_at` | confirmations, reminders, promotions, delivery status |
 | `notification_outbox.broadcast_id` | added 2026-11-24, nullable + partial index | one fan-out is one line in the dashboard, not one line per member |
 | `announce_to_event()` / `staff_outbox()` | added 2026-11-24 | staff-written announcement to one occurrence; role-scoped read of the queue without widening `notification_outbox` RLS |
-| `profiles` | add `comfort_level`, `home_area`, `languages` kept in existing columns | table placement and matching |
-| `reports` | add `event_id`, `evidence` jsonb, `resolution` | moderation with evidence |
+| `profiles` | add `comfort_level`, `home_area`, `suspended_until`, `suspension_reason`; spoken/practised languages stay in the existing `spoken_languages` / `learning_languages` | table placement, matching, suspension |
+| `reports` | add `event_id`, `evidence` jsonb (existing `status` / `admin_notes` / `reviewed_by` carry the outcome) | moderation with evidence |
 
 Constraints that must be enforced in the database, not the client: capacity
 (`join_event` under row lock), one RSVP *or* one waitlist entry per member per
