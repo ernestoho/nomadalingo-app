@@ -28,7 +28,16 @@ import { useI18n } from '@/lib/i18n';
 import { meetupErrorLabel } from '@/lib/labels';
 import { BRAND_FONTS } from '@/lib/brand';
 
-type NavItem = { href: string; labelEs: string; labelEn: string; icon: LucideIcon };
+/** The dashboard's own routes. Literal types, so `router.push` needs no cast. */
+type StaffRoute =
+  | '/staff'
+  | '/staff/events'
+  | '/staff/attendees'
+  | '/staff/communications'
+  | '/staff/moderation'
+  | '/staff/roles';
+
+type NavItem = { href: StaffRoute; labelEs: string; labelEn: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
   { href: '/staff', labelEs: 'Resumen', labelEn: 'Overview', icon: Compass },
@@ -121,6 +130,7 @@ export default function StaffLayout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: UI.background }}>
+      {/* oxlint-disable-next-line react/style-prop-object -- Expo StatusBar uses a string enum, not a view style object. */}
       <StatusBar style="dark" />
       <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
         {wide ? (
@@ -150,7 +160,7 @@ export default function StaffLayout() {
                   item={item}
                   label={es ? item.labelEs : item.labelEn}
                   active={active(item.href)}
-                  onPress={() => router.push(item.href as never)}
+                  onPress={() => router.push(item.href)}
                 />
               ))}
             </View>
@@ -212,7 +222,7 @@ export default function StaffLayout() {
                   key={item.href}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active(item.href) }}
-                  onPress={() => router.push(item.href as never)}
+                  onPress={() => router.push(item.href)}
                   style={{
                     paddingHorizontal: 14,
                     paddingVertical: 9,

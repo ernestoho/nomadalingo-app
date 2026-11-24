@@ -13,6 +13,7 @@ import {
   useStaffOutbox,
   type StaffOutboxRow,
 } from '@/lib/data/staff';
+import type { Json } from '@/lib/database.types';
 import { useI18n } from '@/lib/i18n';
 import { meetupErrorLabel, notificationKindLabel } from '@/lib/labels';
 import { eventDateTime, eventDay, eventMonth, eventWallClock } from '@/lib/time';
@@ -327,16 +328,26 @@ export default function StaffCommunicationsScreen() {
   );
 }
 
+/** A string field out of a `jsonb` payload, or undefined if it is not one. */
+function pick(payload: Json, key: string): string | undefined {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
+  const value = (payload as Record<string, Json | undefined>)[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
 function OutboxRow({ row, language }: { row: StaffOutboxRow; language: 'es' | 'en' }) {
   const es = language === 'es';
-  const payload = row.payload as Record<string, string | undefined>;
   const eventTitle = (es ? row.event_title_es : row.event_title_en) ?? '—';
   const isAnnouncement = row.kind === 'event_announcement';
   const title = isAnnouncement
-    ? (payload[es ? 'title_es' : 'title_en'] ?? payload.title_es ?? payload.title_en ?? '')
+    ? (pick(row.payload, es ? 'title_es' : 'title_en') ??
+      pick(row.payload, 'title_es') ??
+      pick(row.payload, 'title_en'))
     : null;
   const body = isAnnouncement
-    ? (payload[es ? 'body_es' : 'body_en'] ?? payload.body_es ?? payload.body_en ?? '')
+    ? (pick(row.payload, es ? 'body_es' : 'body_en') ??
+      pick(row.payload, 'body_es') ??
+      pick(row.payload, 'body_en'))
     : null;
 
   return (

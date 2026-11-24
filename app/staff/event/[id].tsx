@@ -91,7 +91,7 @@ export default function StaffEventScreen() {
                 : 'That meetup no longer exists.'
           }
           actionLabel={es ? 'Volver' : 'Go back'}
-          onAction={() => router.replace('/staff/events' as never)}
+          onAction={() => router.replace('/staff/events')}
         />
       </StaffPage>
     );
@@ -112,7 +112,7 @@ export default function StaffEventScreen() {
         <Button
           size="sm"
           variant="secondary"
-          onPress={() => router.replace('/staff/events' as never)}
+          onPress={() => router.replace('/staff/events')}
           style={{ minHeight: 40, borderRadius: 999 }}
         >
           <ArrowLeft size={16} color={UI.ink} strokeWidth={2.2} />

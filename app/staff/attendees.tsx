@@ -40,7 +40,7 @@ export default function StaffAttendeesScreen() {
         key={event.id}
         accessibilityRole="button"
         accessibilityLabel={es ? event.title_es : event.title_en}
-        onPress={() => router.push(`/staff/event/${event.id}` as never)}
+        onPress={() => router.push(`/staff/event/${event.id}`)}
         style={{
           flexDirection: 'row',
           alignItems: 'center',

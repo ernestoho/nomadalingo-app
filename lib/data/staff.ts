@@ -170,7 +170,7 @@ export function useEventRoster(eventId?: string) {
         target_event_id: eventId!,
       });
       throwIfError(error);
-      return (data ?? []) as RosterRow[];
+      return data ?? [];
     },
   });
 }
@@ -190,7 +190,9 @@ export function useStaffReports() {
 
       const ids = [
         ...new Set(
-          rows.flatMap((row) => [row.reporter_id, row.reported_user_id]).filter(Boolean) as string[],
+          rows
+            .flatMap((row) => [row.reporter_id, row.reported_user_id])
+            .filter((id): id is string => Boolean(id)),
         ),
       ];
       const { data: profiles, error: profileError } = await supabase
@@ -264,7 +266,7 @@ export function useStaffOutbox(eventId?: string, enabled = true) {
         eventId ? { target_event_id: eventId } : {},
       );
       throwIfError(error);
-      return (data ?? []) as StaffOutboxRow[];
+      return data ?? [];
     },
   });
 }
@@ -279,7 +281,7 @@ export function usePilotMetrics(fromIso: string, toIso: string, enabled = true) 
         target_to: toIso,
       });
       throwIfError(error);
-      return (data ?? []) as PilotMetric[];
+      return data ?? [];
     },
   });
 }
@@ -457,9 +459,7 @@ export function useStaffActions() {  const queryClient = useQueryClient();
       mutationFn: async (input: { userId: string; until: string | null; reason: string }) => {
         const { error } = await supabase.rpc('set_member_suspension', {
           target_user_id: input.userId,
-          // `until` is nullable in SQL — null lifts the suspension — but the
-          // generated types mark it required because it has no default value.
-          until: input.until as string,
+          until: input.until,
           reason: input.reason,
         });
         throwIfError(error);
@@ -483,7 +483,7 @@ export function useStaffActions() {  const queryClient = useQueryClient();
         });
         throwIfError(error);
         // The server decides the audience; the count is what it actually wrote.
-        return (data ?? 0) as number;
+        return data ?? 0;
       },
       onSuccess: refresh,
     }),

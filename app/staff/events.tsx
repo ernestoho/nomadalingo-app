@@ -134,7 +134,7 @@ export default function StaffEventsScreen() {
               {rows.map((event) => {
                 const summary = summaries.data?.get(event.id);
                 const cancelled = Boolean(event.cancelled_at);
-                const openEvent = () => router.push(`/staff/event/${event.id}` as never);
+                const openEvent = () => router.push(`/staff/event/${event.id}`);
                 const title = es ? event.title_es : event.title_en;
                 return (
                   // Two hit targets, never nested: the row opens the meetup and
@@ -241,7 +241,7 @@ export default function StaffEventsScreen() {
               onClose={() => setOccurrence(null)}
               onCreated={(id) => {
                 setOccurrence(null);
-                router.push(`/staff/event/${id}` as never);
+                router.push(`/staff/event/${id}`);
               }}
             />
             {series.data?.length ? (
@@ -321,7 +321,7 @@ export default function StaffEventsScreen() {
                       : es
                         ? 'accesibilidad'
                         : 'accessibility',
-                  ].filter(Boolean) as string[];
+                  ].filter((item): item is string => Boolean(item));
                   return (
                     <View
                       key={venue.id}

@@ -624,7 +624,7 @@ isOneToOne: false
 { Args: { "target_discoverable": boolean,"target_event_id": string }; Returns: undefined
                            },
 "set_member_suspension":
-{ Args: { "reason"?: string,"target_user_id": string,"until": string }; Returns: undefined
+{ Args: { "reason"?: string,"target_user_id": string,"until": string | null }; Returns: undefined
                            },
 "slugify":
 { Args: { "input": string }; Returns: string

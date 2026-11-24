@@ -153,7 +153,7 @@ export default function StaffOverviewScreen() {
                 <Pressable
                   key={event.id}
                   accessibilityRole="button"
-                  onPress={() => router.push(`/staff/event/${event.id}` as never)}
+                  onPress={() => router.push(`/staff/event/${event.id}`)}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -184,7 +184,7 @@ export default function StaffOverviewScreen() {
             <SectionHeading
               title={es ? 'Lo que viene' : 'What is coming up'}
               action={es ? 'Ver todos' : 'See all'}
-              onPress={() => router.push('/staff/events' as never)}
+              onPress={() => router.push('/staff/events')}
             />
 
             {today.upcoming.length === 0 ? (
@@ -205,7 +205,7 @@ export default function StaffOverviewScreen() {
                       key={event.id}
                       accessibilityRole="button"
                       accessibilityLabel={es ? event.title_es : event.title_en}
-                      onPress={() => router.push(`/staff/event/${event.id}` as never)}
+                      onPress={() => router.push(`/staff/event/${event.id}`)}
                       style={{
                         flexDirection: 'row',
                         alignItems: 'center',
@@ -272,7 +272,7 @@ export default function StaffOverviewScreen() {
               title={es ? 'Reportes sin resolver' : 'Unresolved reports'}
               action={reports.data?.length ? (es ? 'Moderar' : 'Moderate') : undefined}
               onPress={
-                reports.data?.length ? () => router.push('/staff/moderation' as never) : undefined
+                reports.data?.length ? () => router.push('/staff/moderation') : undefined
               }
             />
             {unresolved.length === 0 ? (

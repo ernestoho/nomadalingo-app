@@ -168,6 +168,8 @@ switches. Accounts, RSVPs, conversations and reports survive untouched.
 | `staff_roles` | new: `(user_id, role, granted_by)` | owner / organizer / host / moderator |
 | `audit_log` | new: actor, action, target, before/after, at | privileged-action trail |
 | `notification_outbox` | new: template, audience, locale, state, sent_at, error | confirmations, reminders, promotions, delivery status |
+| `notification_outbox.broadcast_id` | added 2026-11-24, nullable + partial index | one fan-out is one line in the dashboard, not one line per member |
+| `announce_to_event()` / `staff_outbox()` | added 2026-11-24 | staff-written announcement to one occurrence; role-scoped read of the queue without widening `notification_outbox` RLS |
 | `profiles` | add `comfort_level`, `home_area`, `languages` kept in existing columns | table placement and matching |
 | `reports` | add `event_id`, `evidence` jsonb, `resolution` | moderation with evidence |
 
@@ -189,6 +191,8 @@ and every privileged write requires the matching staff role.
 | Post-event opt-in | member only; visibility limited to attendees of that event who also opted in |
 | Message requests | recipient decides; blocking ends the channel both directions |
 | Staff actions | role-scoped, each write logged to `audit_log` |
+| Staff read of the notification queue | `staff_outbox()` only: `is_staff()` gate, then `can_manage_event()` on every row — a moderator sees none, because reports are their surface. `notification_outbox` keeps its per-recipient policy |
+| Announcement audience | fixed by `announce_to_event()` to that occurrence's reservations ∪ waitlist, in each recipient's own locale; the caller cannot choose recipients |
 | Member search / suspensions | moderator, owner only |
 
 ---
@@ -203,9 +207,30 @@ Automated, bilingual, localized per member's interface language, times in
 3. Waitlist promotion with a hold window; expiry returns the seat to the queue.
 4. Venue change / reschedule / cancellation to the affected audience only.
 5. Post-event: opt-in prompt and introduction notifications.
+6. Staff announcement to one occurrence (`announce_to_event`, added 2026-11-24).
 
 Every send is written to `notification_outbox` so the dashboard can show delivery
 state, and so a failed send is visible rather than silent.
+
+Two properties hold for every one of these, and they are enforced in SQL:
+
+- **The recipient's language, not the sender's.** A fan-out writes one row per
+  recipient with that member's own `profiles.locale`. A bilingual member can
+  never open a message written for the other language.
+- **The audience is not chosen by the caller.** An announcement goes to that
+  event's reservations *and* its waitlist — the same list `event_updated` and
+  `event_cancelled` use. Nothing else can be targeted, and an empty audience
+  writes nothing and returns `0` rather than failing.
+
+Multi-recipient messages share a `broadcast_id`, so the dashboard shows one line
+per message instead of one line per member, while each row still carries the
+individual's name.
+
+**There is no delivery worker yet.** Rows are written `pending` and stay
+`pending`; the communications screen shows that real state and says so instead
+of implying delivery. The seeded `rsvp_confirmed` row has been queued since
+2026-11-19. Sending is a Phase 2 prerequisite for the pilot, not a 2.0 feature —
+see Blockers.
 
 ---
 
@@ -223,6 +248,32 @@ state, and so a failed send is visible rather than silent.
 Desktop-first layout, mobile-first check-in: the check-in roster is a single
 column of large targets usable one-handed at a venue door.
 
+**Built — `051159f`, `54a6356` (2026-11-24).** All six areas exist under
+`app/staff/`, on the same Expo Router app, typed Supabase client and auth as the
+member side — no second backend, no second login.
+
+| Area | What it does now | Deliberate limit |
+| --- | --- | --- |
+| Overview | upcoming occurrences, seats filled vs capacity as a bar, waitlist depth, unresolved reports, the pilot metrics | metrics come from `pilot_metrics()`; the screen does no arithmetic of its own |
+| Events & venues | draft, publish, reschedule, cancel, capacity, create an occurrence under its series | creating a date is an inline form under the series, not a modal |
+| Attendees | confirmed + waitlist per event, check-in, walk-ins | roster only for a host of that event or an authorized staff member |
+| Communications | announce to one occurrence (ES + EN), sent list with kind and delivery state | recipient choice is impossible by construction |
+| Members & moderation | search, suspend, reports with evidence, resolve | moderator's surface is reports, not the roster |
+| Roles & reporting | per-member roles, per-segment pilot report | rows are per segment and never summed — a bilingual member would be counted twice |
+
+Nothing in `lib/data/staff.ts` filters by role: `is_staff()`,
+`can_manage_event()`, `can_moderate()` and RLS decide, and the screens render
+what came back. A client-side filter is a filter the client can remove.
+
+`eventWallClock` / `wallClockToIso` convert between the wall clock a host says
+("Saturday 09:30 in El Cortecito") and an instant, both directions through
+`America/Santo_Domingo`, so a staff laptop set to another zone cannot move a
+meetup.
+
+Layout audited at 1280 and 390 on all six routes: `documentElement.scrollWidth`
+equals the viewport everywhere; the only horizontal scroll is the intentional
+pill nav, and the only clipped text is `numberOfLines` ellipsis.
+
 ---
 
 ## Required test cases (must pass before Gate 7)
@@ -239,12 +290,12 @@ column of large targets usable one-handed at a venue door.
 4. **Block after a message request** — after a request exists, blocking closes
    the channel both directions, hides the profile, and prevents new requests.
 
-**Status: all four pass against a replay of the real schema; cases 1 and 2 also
-pass in the hosted project, driven through the real UI.**
+**Status: all four pass against a replay of the real schema; cases 1, 2 and 3
+also pass in the hosted project, driven through the real UI.**
 
 ```text
 $ bash scripts/db-local.sh
-==> 20261023000000_init.sql … 20261119000200_staff_moderation.sql
+==> 20261023000000_init.sql … 20261119000400_staff_comms.sql
 ==> verify
 verify-meetups: all assertions passed
 ==> race: two members, one seat
@@ -256,7 +307,11 @@ Case 1 runs in two real parallel `psql` sessions, so it exercises the event row
 lock rather than a simulated race. The harness also asserts roster permissions
 (host yes, member no, moderator no), suspension enforcement including that a
 suspended member cannot lift their own suspension, direct RLS reads of the
-roster tables, guest reading of published public events, and event reports.
+roster tables, guest reading of published public events, event reports, and the
+staff communications contract: a member is refused (`not_staff`), an unassigned
+host is refused (`not_event_staff`), a moderator sees zero outbox rows, a
+three-recipient broadcast becomes three rows with one `broadcast_id` and locales
+`en,es,es`, and an empty announcement or unknown event is refused.
 
 ### Hosted-project evidence (2026-11-19)
 
@@ -269,13 +324,45 @@ capacity lowered to 1 for the test and restored to 12 afterwards:
 | Member B presses "Unirme a la lista de espera" | waitlisted; `waitlist_position` = 1 |
 | A cancels through `cancel_event_rsvp` | B promoted: `confirmed: QA Member`, `event_waitlist` rows 0, one `notification_outbox` row `kind = waitlist_promoted` |
 
-Case 3 (single-date edit in a series) and case 4 (block after a message request)
-still pass only against the local replay: the dashboard that would perform a
-single-date edit does not exist yet, so there is no production surface for it.
+Case 3 (single-date edit in a series) now also passes in the hosted project,
+through the dashboard — see below. Case 4 (block after a message request) still
+passes only against the local replay: blocking exists in the member app, but the
+production proof for the request-then-block sequence has not been re-run since
+the dashboard landed.
 
-Both QA accounts used for the signed-in walkthrough were deleted afterwards;
-`auth.users` and `profiles` are back to 8, `event_rsvps` back to its single
-pre-existing row, no orphan roster rows, `rsvp_count` drift 0.
+### Dashboard evidence (2026-11-24)
+
+Case 3, through the dashboard's own UI, on a draft occurrence of a series:
+
+| Step | Observation |
+| --- | --- |
+| Create a new date under `Intercambio español–inglés` | draft occurrence created; series unchanged |
+| Reschedule that one occurrence | only its `starts_at`/`ends_at` moved; sibling dates, capacity and attendance untouched |
+| Check the trail | exactly one `event.rescheduled` audit row |
+| Re-create the same date for the series | refused (`occurrence_exists`) — the series cannot hold two meetups on one date |
+
+Communications, through the UI, against a member who held a real seat:
+
+| Step | Observation |
+| --- | --- |
+| Temporary owner claims a seat on `Intercambio` 26 Nov | `confirmed`; `rsvp_count` 0 → 1; one `rsvp_confirmed` outbox row |
+| Fill ES + EN subject and message, press "Enviar anuncio" | "En cola para 1 persona. Aparece abajo." |
+| Read the sent list | new row: "Nos vemos en la terraza · Anuncio · Por enviar · 1 persona" |
+
+Permission probe on the same functions in production (each expected error as its
+own call, since the RPC call aborts on refusal): member → `42501 not_staff` on
+`staff_outbox()`, then `42501 not_event_staff` on `announce_to_event()`;
+`announcement_empty` and `event_not_found` refused; owner reading the queue sees
+the row; an event with no reservations returns `sent = 0` and writes nothing.
+Counts were identical before and after the probe.
+
+Both QA accounts used for the signed-in walkthroughs were deleted afterwards,
+along with every row they produced — profile, staff role, RSVP, two outbox rows
+and the `event.announced` audit row. Verified after deletion: 8 auth users, 8
+profiles, 2 staff roles, 6 events (all published), 3 series, 4 venues, 1 RSVP, 0
+audit rows, 1 outbox row (the 2026-11-19 `rsvp_confirmed`), 0 reports,
+`rsvp_count` drift 0, 0 orphan profiles. `rsvp_count` needed no manual fix: the
+`sync_rsvp_count` trigger owns it on delete.
 
 ---
 
@@ -308,8 +395,8 @@ phase 3 is post-2.0 and opens a new milestone.
 | # | Phase | Status | Evidence / notes | Date |
 | --- | --- | --- | --- | --- |
 | 1 | Project initialization | PASS | Reuse/extend/new matrix above; gamified work archived on `archive/gamified-v2` (`c9bd21b`); `main` clean at `722ce01`. Backend restored and verified (see incident record): `ACTIVE_HEALTHY`, auth `200`, data intact. | 2026-11-18 |
-| 2 | Development & implementation | IN_PROGRESS | Schema (three additive migrations) + local contract harness committed at `fef3a79`; member app committed at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`. All three migrations are applied to `ccbxqpsxfgqqrwpkofba` and pilot content is seeded there. Staff dashboard not started. | 2026-11-19 |
-| 3 | UI/UX QA | IN_PROGRESS | Web walkthrough at 430×932 and 360×780, ES and EN, against production data (see Gate 2). Device-only checks (safe areas, keyboard, large text, accessibility inspector) not yet run — no simulator build in this session. | 2026-11-19 |
+| 2 | Development & implementation | IN_PROGRESS | Schema (three additive migrations) + local contract harness committed at `fef3a79`; member app committed at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`; dashboard at `051159f`; staff communications at `54a6356`. All four migrations are applied to `ccbxqpsxfgqqrwpkofba` and pilot content is seeded there. Remaining before this phase closes: check-in capture in the dashboard against a live event, and the delivery worker (see Blockers). | 2026-11-24 |
+| 3 | UI/UX QA | IN_PROGRESS | Member web walkthrough at 430×932 and 360×780, ES and EN, against production data; dashboard walkthrough at 1280×1000 and 390×844 on all six routes (see Gate 2). Device-only checks (safe areas, keyboard, large text, accessibility inspector) not yet run — no simulator build in this session. | 2026-11-24 |
 | 4 | Branding & assets | NOT_STARTED | | |
 | 5 | Screenshots | NOT_STARTED | | |
 | 6 | Metadata & listing | NOT_STARTED | | |
@@ -328,8 +415,8 @@ Statuses: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N/A`.
 
 | # | Gate | Status | Evidence | Date |
 | --- | --- | --- | --- | --- |
-| 1 | Development readiness | PASS | `npx tsc --noEmit` exit 0. `npm run lint` exit 0 (three pre-existing warnings: `lib/auth-actions.ts:49`, `components/AuthRouteGuard.tsx:20`, `components/InstallPrompt.tsx:63`). `npx expo-doctor` 21/21. `npx expo install --check` → "Dependencies are up to date". Secrets scan: the only `service_role` hits are role names in `supabase/local/bootstrap.sql`; no key material committed. The three migrations are applied to `ccbxqpsxfgqqrwpkofba` (2+4+3 new tables, 9 event columns, 14 staff RPCs, 0 missing slug, `rsvp_count` drift 0) and the app boots and runs its core loop against that project. | 2026-11-19 |
-| 2 | UI/UX validation | IN_PROGRESS | Web walkthrough against production data, pinned 430×932 (2× DSF) and 360×780, ES and EN: launch, `/(auth)`, onboarding, public share page, Explore, event detail, My Events, edit-profile, waitlist, cancel and confirm dialogs. `scripts/audit-web-layout.mjs` reports `overflow: 0` and no element past the viewport edge on Explore and the public page. Loading/empty/error states inspected in code and forced via filters. No placeholder copy (`grep` clean). Core loop driven through real UI clicks: RSVP (`rsvp_count` 0→1), cancel (1→0), waitlist claim (position 1), leave waitlist, rejoin, promotion on another member's cancellation. **Not yet done:** back navigation, safe areas on a notched device, keyboard coverage on every form, 200% text, icon-only labels via accessibility inspector, dark mode (the app currently pins `userInterfaceStyle: "light"`), and console-error capture on device — all require a simulator or device build. | 2026-11-19 |
+| 1 | Development readiness | PASS | `npx tsc --noEmit` exit 0. `npm run lint` exit 0 (three pre-existing warnings: `lib/auth-actions.ts:49`, `components/AuthRouteGuard.tsx:20`, `components/InstallPrompt.tsx:63`). `npx expo export --platform web` exits 0 with no new warnings. `npx expo-doctor` 21/21. `npx expo install --check` → "Dependencies are up to date". Secrets scan: the only `service_role` hits are role names in `supabase/local/bootstrap.sql`; no key material committed. All four migrations are applied to `ccbxqpsxfgqqrwpkofba` (2+4+3 new tables, 9 event columns, 14 staff RPCs, plus `announce_to_event`/`staff_outbox` and the `event_announcement` enum value, 0 missing slug, `rsvp_count` drift 0) and the app boots and runs both the member loop and the dashboard against that project. | 2026-11-24 |
+| 2 | UI/UX validation | IN_PROGRESS | Web walkthrough against production data, pinned 430×932 (2× DSF) and 360×780, ES and EN: launch, `/(auth)`, onboarding, public share page, Explore, event detail, My Events, edit-profile, waitlist, cancel and confirm dialogs. `scripts/audit-web-layout.mjs` reports `overflow: 0` and no element past the viewport edge on Explore and the public page. Loading/empty/error states inspected in code and forced via filters. No placeholder copy (`grep` clean). Core loop driven through real UI clicks: RSVP (`rsvp_count` 0→1), cancel (1→0), waitlist claim (position 1), leave waitlist, rejoin, promotion on another member's cancellation. Dashboard walked at 1280×1000 and 390×844, ES and EN, on all six routes: page `scrollWidth` equals the viewport on every one; the only horizontal scroll is the intentional pill nav, the only clipped text is `numberOfLines` ellipsis. Occurrence creation, single-date reschedule, publish and announce driven through the dashboard's own controls against production. **Not yet done:** back navigation, safe areas on a notched device, keyboard coverage on every form, 200% text, icon-only labels via accessibility inspector, dark mode (the app currently pins `userInterfaceStyle: "light"`), and console-error capture on device — all require a simulator or device build. | 2026-11-24 |
 | 3 | Branding & asset completeness | NOT_STARTED | | |
 | 4 | Screenshot validation | NOT_STARTED | | |
 | 5 | Metadata completeness | NOT_STARTED | | |
@@ -385,6 +472,8 @@ node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
 | 2026-11-19 | The three 2.0 migrations were verified locally but not on the hosted project, so Explore, the event page and the public page had no tables to read. | Approved and applied one at a time to `ccbxqpsxfgqqrwpkofba` with verification after each. Additive only; no drops, no renames, no data deleted. Follow-up probe (inside `begin … rollback`, DB byte-identical after) covered the final-seat race, waitlist promotion, notification enqueue, member refusal of `event_roster` (`42501`) and owner access. | RESOLVED |
 | 2026-11-19 | Bootstrap gap: the project had **0** admin rows, so the `staff_roles` backfill created no owner and `grant_staff_role` had no one who could call it. | Seeded `jenventurag@gmail.com` (`3320beff-8f2a-472b-bf00-b261e588f0b1`) and `junior.ho@gmail.com` (`6ebfbe9a-cc80-48ed-accd-f0d1fa9a4fba`) as `owner`; `is_owner()` probe returns true for both. | RESOLVED |
 | 2026-11-18 | Four 1.0 creative assets are `WAITING_FOR_REVIEW` in submission `5ec00ea5-0f9d-4349-a0d3-709244994419`. | No action needed unless Apple rejects; re-check before the 2.0 submission. | WATCH |
+| 2026-11-24 | **Nothing delivers the outbox.** Rows are written `pending` and stay `pending` — the seeded `rsvp_confirmed` has been queued since 2026-11-19 — so members receive no confirmation, reminder, promotion or announcement by email or push. | Before the pilot: either build the delivery worker (Resend / Expo push) or declare that the pilot runs on in-app surfaces only and stop writing rows nobody sends. The communications screen already states the real state rather than implying delivery. | OPEN |
+| 2026-11-24 | Supabase advisors flag `function_search_path_mutable` on `has_blocked_terms`, and `authenticated_security_definer_function_executable` across the RPCs. | Gate 6: pin `search_path` on that function. The `security definer` grants are intentional for the staff RPCs, which each re-check the caller's role — review them one by one and record the reasoning rather than blanket-revoking. | WATCH |
 
 ---
 
