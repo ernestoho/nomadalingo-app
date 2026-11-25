@@ -172,6 +172,7 @@ switches. Accounts, RSVPs, conversations and reports survive untouched.
 | `announce_to_event()` / `staff_outbox()` | added 2026-11-24 | staff-written announcement to one occurrence; role-scoped read of the queue without widening `notification_outbox` RLS |
 | `notification_outbox.locked_until` / `locked_by` | added 2026-11-24, partial due index | 5-minute lease so a crashed worker delays a message instead of losing or double-sending it |
 | `notification_max_attempts()`, `notification_dispatch` type, `preview/claim/finish_notification()` | added 2026-11-24, `service_role` only | the queue contract: claim with `SKIP LOCKED`, record outcome, retry with backoff, park at the ceiling |
+| `enqueue_due_reminders()`, partial unique index on `(event_id, user_id) where kind = 'event_reminder'` | added 2026-11-24, `service_role` only | the 24-hour reminder, written once per seated member, idempotent under a ten-minute job |
 | `profiles` | add `comfort_level`, `home_area`, `suspended_until`, `suspension_reason`; spoken/practised languages stay in the existing `spoken_languages` / `learning_languages` | table placement, matching, suspension |
 | `reports` | add `event_id`, `evidence` jsonb (existing `status` / `admin_notes` / `reviewed_by` carry the outcome) | moderation with evidence |
 
@@ -204,11 +205,14 @@ and every privileged write requires the matching staff role.
 Automated, bilingual, localized per member's interface language, times in
 `America/Santo_Domingo`:
 
-1. RSVP confirmation (with venue notes, directions, calendar link).
-2. Reminder 24 h before, and 2 h before for same-day changes.
-3. Waitlist promotion with a hold window; expiry returns the seat to the queue.
-4. Venue change / reschedule / cancellation to the affected audience only.
-5. Post-event: opt-in prompt and introduction notifications.
+1. RSVP confirmation (with venue notes, directions, calendar link) — built.
+2. Reminder within 24 h of the meetup (`enqueue_due_reminders`, added
+   2026-11-24) — built. The 2 h same-day variant is not built.
+3. Waitlist promotion — built, **without a hold window**: a promoted member is
+   confirmed immediately and permanently, and expiry returns nothing.
+4. Venue change / reschedule / cancellation to the affected audience only — built.
+5. Post-event opt-in prompt and introduction notifications — **not built**;
+   `introduction` has no enqueuer and no copy.
 6. Staff announcement to one occurrence (`announce_to_event`, added 2026-11-24).
 
 Every send is written to `notification_outbox` so the dashboard can show delivery
@@ -228,10 +232,10 @@ Multi-recipient messages share a `broadcast_id`, so the dashboard shows one line
 per message instead of one line per member, while each row still carries the
 individual's name.
 
-**The worker exists; the migration that enables it is not deployed.** Rows are
-written `pending`, and the communications screen shows that real state instead
-of implying delivery — the seeded `rsvp_confirmed` row has been queued since
-2026-11-19.
+**The worker exists and the queue is deployed; nothing is scheduled yet.** Rows
+are written `pending`, and the communications screen shows that real state
+instead of implying delivery — the one pending row is a confirmation for a
+meetup that ended on 21 Nov.
 
 What was built on 2026-11-24 (commit below), and proven locally:
 
@@ -244,9 +248,20 @@ What was built on 2026-11-24 (commit below), and proven locally:
   lease. All three are `service_role`-only.
 - `scripts/send-notifications.mjs` claims, renders and records; it never chooses
   a recipient and never retries on its own. Preview is the default mode.
-- `lib/notifications.ts` holds the bilingual copy for the six kinds the product
-  actually enqueues; the three declared but unproduced kinds are skipped as
-  `unknown_kind` rather than invented.
+- `lib/notifications.ts` holds the bilingual copy for the seven kinds the
+  product now enqueues; the two declared but unproduced kinds
+  (`waitlist_expired`, `introduction`) are skipped as `unknown_kind` rather than
+  invented.
+- `enqueue_due_reminders()` writes the 24-hour reminder for every seated member
+  of an event starting within a day, in that member's locale, and is idempotent
+  by a partial unique index on `(event_id, user_id) where kind =
+  'event_reminder'` — a job running every ten minutes cannot send it twice. The
+  audience is seats only: someone on the waitlist is not coming, so telling them
+  the meetup is coming up would misstate their place.
+- `.github/workflows/notify.yml` runs `notify:send` every ten minutes, with a
+  guard that skips and names the missing secret instead of failing every ten
+  minutes before the keys exist. The worker has no runtime dependencies, so the
+  job installs nothing.
 - Copy that can no longer be true is skipped, not sent: no address (`no_email`),
   meetup deleted (`no_event`), cancelled after queueing (`event_cancelled`), or
   already over (`event_past`). The last one was added after the first production
@@ -255,12 +270,15 @@ What was built on 2026-11-24 (commit below), and proven locally:
   late.
 
 Proof, all local: the harness asserts grant refusals, that a preview takes no
-lease, that a second worker gets zero rows, backoff, skip, and park-at-max; two
-real parallel worker sessions race one row and exactly one wins
-(`worker-1=1, worker-2=0`); 12 real rows from `preview_notifications()` render
-through `renderNotification` (11 deliverable, 1 correctly skipped for a missing
-address); a fake-PostgREST smoke test runs the CLI end to end; and a copy check
-covers every produced kind in both languages plus the guard cases.
+lease, that a second worker gets zero rows, backoff, skip, and park-at-max, and
+that reminders go to seated members only, once, in each recipient's locale, with
+a cancelled/unpublished/distant event producing none; two real parallel worker
+sessions race one row and exactly one wins; 12 real rows from
+`preview_notifications()` render through `renderNotification` (11 deliverable, 1
+correctly skipped for a missing address); a fake-PostgREST smoke test runs the
+CLI end to end, including the reminder enqueue in `--once` and its absence in
+preview; and a copy check covers every produced kind in both languages plus the
+guard cases.
 
 Applied to `ccbxqpsxfgqqrwpkofba` on 2026-11-24 (approved, one transaction) and
 probed read-only: the two nullable columns, the partial due index, the composite
@@ -269,9 +287,9 @@ type and all five functions exist, the three dispatch functions are granted to
 without taking a lease or counting an attempt (state `pending`, `attempts` 0,
 `locked_until` null before and after).
 
-Still outstanding before members receive anything — see Blockers: a provider key
-and `MAIL_FROM` need to exist, and something needs to run the worker on a
-schedule.
+Still outstanding before members receive anything — see Blockers: the reminder
+migration needs approval to apply, three repository secrets need to exist, and
+the scheduled workflow has to be pushed and enabled.
 
 ---
 
@@ -438,7 +456,7 @@ phase 3 is post-2.0 and opens a new milestone.
 | # | Phase | Status | Evidence / notes | Date |
 | --- | --- | --- | --- | --- |
 | 1 | Project initialization | PASS | Reuse/extend/new matrix above; gamified work archived on `archive/gamified-v2` (`c9bd21b`); `main` clean at `722ce01`. Backend restored and verified (see incident record): `ACTIVE_HEALTHY`, auth `200`, data intact. | 2026-11-18 |
-| 2 | Development & implementation | IN_PROGRESS | Schema + local contract harness committed at `fef3a79`; member app at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`; dashboard at `051159f`; staff communications at `54a6356`; notification delivery worker (`lib/notifications.ts`, `scripts/send-notifications.mjs`, dispatch migration) at the commit named below. **All five migrations are applied** to `ccbxqpsxfgqqrwpkofba` — the dispatch one on 2026-11-24 with approval, then probed read-only. Remaining before this phase closes: connect and schedule a sender, and prove check-in capture against a live event. | 2026-11-24 |
+| 2 | Development & implementation | IN_PROGRESS | Schema + local contract harness committed at `fef3a79`; member app at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`; dashboard at `051159f`; staff communications at `54a6356`; notification delivery worker (`lib/notifications.ts`, `scripts/send-notifications.mjs`, dispatch migration) at the commit named below. **All five migrations are applied** to `ccbxqpsxfgqqrwpkofba` — the dispatch one on 2026-11-24 with approval, then probed read-only. Reminders (`enqueue_due_reminders`, migration awaiting approval) and the scheduled workflow (`.github/workflows/notify.yml`, not pushed) were added the same day. Remaining before this phase closes: apply the reminder migration, add the three secrets, push the workflow, and prove check-in capture against a live event. | 2026-11-24 |
 | 3 | UI/UX QA | IN_PROGRESS | Member web walkthrough at 430×932 and 360×780, ES and EN, against production data; dashboard walkthrough at 1280×1000 and 390×844 on all six routes (see Gate 2). Device-only checks (safe areas, keyboard, large text, accessibility inspector) not yet run — no simulator build in this session. | 2026-11-24 |
 | 4 | Branding & assets | NOT_STARTED | | |
 | 5 | Screenshots | NOT_STARTED | | |
@@ -515,8 +533,8 @@ node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
 | 2026-11-19 | The three 2.0 migrations were verified locally but not on the hosted project, so Explore, the event page and the public page had no tables to read. | Approved and applied one at a time to `ccbxqpsxfgqqrwpkofba` with verification after each. Additive only; no drops, no renames, no data deleted. Follow-up probe (inside `begin … rollback`, DB byte-identical after) covered the final-seat race, waitlist promotion, notification enqueue, member refusal of `event_roster` (`42501`) and owner access. | RESOLVED |
 | 2026-11-19 | Bootstrap gap: the project had **0** admin rows, so the `staff_roles` backfill created no owner and `grant_staff_role` had no one who could call it. | Seeded `jenventurag@gmail.com` (`3320beff-8f2a-472b-bf00-b261e588f0b1`) and `junior.ho@gmail.com` (`6ebfbe9a-cc80-48ed-accd-f0d1fa9a4fba`) as `owner`; `is_owner()` probe returns true for both. | RESOLVED |
 | 2026-11-18 | Four 1.0 creative assets are `WAITING_FOR_REVIEW` in submission `5ec00ea5-0f9d-4349-a0d3-709244994419`. | No action needed unless Apple rejects; re-check before the 2.0 submission. | WATCH |
-| 2026-11-24 | **Nothing delivers the outbox.** The worker and its queue contract are written and proven locally, but `20261124000100_notification_dispatch.sql` is **not applied** to `ccbxqpsxfgqqrwpkofba`, no provider key or `MAIL_FROM` exists, and nothing runs the worker on a schedule. The one pending row is a `rsvp_confirmed` for `Cowork y café` on 21 Nov, from a member who no longer holds a seat — the worker will mark it `skipped` / `event_past` rather than email it, so the first real run sends nothing. | Before the pilot, in this order: (1) approve applying the dispatch migration; (2) create a Resend key and verify the sending domain; (3) decide where the worker runs (`pg_cron` + `pg_net`, a GitHub Action, or an EAS Workflow) and how loud a failure is; (4) run `npm run notify:preview` against production (read-only) before the first `notify:send`. Each of 1–3 is a hard stop and needs your approval. | OPEN |
-| 2026-11-24 | `event_reminder`, `waitlist_expired` and `introduction` are declared in `notification_kind` but **no SQL enqueues them**, so nobody is reminded 24 h before a meetup and there is no waitlist hold window — a promoted member is confirmed immediately and permanently. | Decide before the pilot whether reminders are in scope; if not, the product should say the seat is held only by email and members must cancel to free it. The worker skips these kinds visibly (`unknown_kind`) rather than inventing copy. | OPEN |
+| 2026-11-24 | **Nothing delivers the outbox yet.** The worker, the queue contract and the dispatch migration are live on `ccbxqpsxfgqqrwpkofba`, and `.github/workflows/notify.yml` is written but **not pushed**. Three repository secrets do not exist (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`), so the scheduled job would skip with a warning. The one pending row is a `rsvp_confirmed` for `Cowork y café` on 21 Nov, from a member who no longer holds a seat — the worker marks it `skipped` / `event_past`, so the first real run sends nothing. | Before the pilot: (1) create a Resend key and verify the sending domain; (2) add the three secrets to the repository; (3) push the branch so the schedule starts; (4) confirm one real send and one real skip in the run log. Steps 1–2 are hard stops. | OPEN |
+| 2026-11-24 | The 24-hour reminder is built (`20261124000200_event_reminders.sql`, **not applied**), but three notification promises remain unbuilt: the 2 h same-day reminder, a **hold window** for a promoted member (`waitlist_expired` has no enqueuer, so a promotion is permanent the moment it is written), and post-event introductions (`introduction`). | Apply the reminder migration with approval. Decide whether the pilot needs a hold window: without one, a promoted member who never responds keeps a seat someone else could have. If introductions are out of scope for the pilot, say so on the launch page rather than leaving it implied. | OPEN |
 | 2026-11-24 | Gate 2's device-only checks cannot run in this environment: `xcodebuild` is unavailable (Command Line Tools only), there is no Android SDK, and the repo has no `ios/` or `android/` directory. | Run them where a simulator exists — `npx expo run:ios` on a machine with Xcode (that writes `ios/`), or an EAS cloud simulator — then close the safe-area, keyboard, 200 % text, accessibility-label and console-capture items. Until then Gate 2 keeps the web evidence it has and stays `IN_PROGRESS`. | BLOCKED |
 | 2026-11-24 | Supabase advisors flag `function_search_path_mutable` on `has_blocked_terms`, and `authenticated_security_definer_function_executable` across the RPCs. | Gate 6: pin `search_path` on that function. The `security definer` grants are intentional for the staff RPCs, which each re-check the caller's role — review them one by one and record the reasoning rather than blanket-revoking. | WATCH |
 

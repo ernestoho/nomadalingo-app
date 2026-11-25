@@ -247,6 +247,27 @@ export function renderNotification(row: DispatchRow): RenderOutcome {
         ]) + footer,
       );
 
+    case 'event_reminder':
+      // Deliberately not "mañana": the enqueue window is up to 24 h, so a
+      // reminder can arrive the same morning. The exact date and time are in
+      // `details` and are always Punta Cana time.
+      return finish(
+        es ? `Tu encuentro es pronto: ${title}` : `Your meetup is coming up: ${title}`,
+        block([
+          greeting,
+          '',
+          es
+            ? `Te recordamos que tienes un lugar en ${title}.`
+            : `A reminder that you have a seat at ${title}.`,
+          '',
+          details,
+          '',
+          es
+            ? 'Si no puedes venir, cancela desde Mis encuentros para que alguien de la lista de espera tome tu lugar.'
+            : 'If you cannot come, cancel from My events so someone on the waitlist can take your seat.',
+        ]) + footer,
+      );
+
     case 'event_updated': {
       const changedAt = pick(row.payload, 'starts_at');
       const newWhen = changedAt
@@ -330,9 +351,9 @@ export function renderNotification(row: DispatchRow): RenderOutcome {
     }
 
     default:
-      // `event_reminder`, `waitlist_expired` and `introduction` have no copy yet
-      // because nothing enqueues them. If one arrives, skip it visibly instead
-      // of inventing a message.
+      // `waitlist_expired` and `introduction` have no copy yet because nothing
+      // enqueues them. If one arrives, skip it visibly instead of inventing a
+      // message.
       return { deliver: false, reason: 'unknown_kind', detail: `no copy for ${row.kind}` };
   }
 }

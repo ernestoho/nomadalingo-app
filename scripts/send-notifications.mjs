@@ -12,6 +12,12 @@
  * takes no lease and writes nothing, so it is safe to run in production at any
  * time.
  *
+ * A real run first calls `enqueue_due_reminders()`, which writes the 24-hour
+ * reminders for meetups that have come within a day. That is a write, so it
+ * happens in `--once` only: preview shows the queue as it stands. `--no-reminders`
+ * skips the step, for the window between deploying this script and applying the
+ * reminder migration.
+ *
  * All the state machine lives in SQL (`claim_notifications`,
  * `finish_notification`): this script claims a batch, renders it with the same
  * copy the product uses, hands each message to a transport, and reports what the
@@ -134,6 +140,27 @@ function printMessage(row, message) {
   for (const line of message.text.split('\n')) console.log(`    │ ${line}`.trimEnd());
 }
 
+/**
+ * Writes the reminders that are now due. Missing function means the migration
+ * has not been applied yet — say which file, rather than failing with a bare 404.
+ */
+async function enqueueDueReminders() {
+  try {
+    const written = await rpc('enqueue_due_reminders', {});
+    return typeof written === 'number' ? written : 0;
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (message.includes('404')) {
+      throw new Error(
+        'enqueue_due_reminders is missing from this project. Apply ' +
+          'supabase/migrations/20261124000200_event_reminders.sql, or pass --no-reminders.',
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
 async function runPreview() {
   const rows = await rpc('preview_notifications', { batch_size: batch });
   if (!rows.length) {
@@ -158,6 +185,15 @@ async function runPreview() {
 
 async function runOnce(transport) {
   console.log(`Draining with the ${transport.name} transport as ${worker}\n`);
+
+  if (!args.has('--no-reminders')) {
+    const queued = await enqueueDueReminders();
+    console.log(
+      queued > 0
+        ? `Queued ${queued} reminder${queued === 1 ? '' : 's'} for meetups within 24 hours.\n`
+        : 'No reminders are due yet.\n',
+    );
+  }
 
   const totals = { sent: 0, skipped: 0, failed: 0 };
 

@@ -58,13 +58,14 @@ const PRODUCED = [
   'rsvp_confirmed',
   'waitlist_joined',
   'waitlist_promoted',
+  'event_reminder',
   'event_updated',
   'event_cancelled',
   'event_announcement',
 ];
 
 // The enum knows these; nothing enqueues them yet. They must not be invented.
-const NOT_PRODUCED = ['event_reminder', 'waitlist_expired', 'introduction'];
+const NOT_PRODUCED = ['waitlist_expired', 'introduction'];
 
 const payloads = {
   event_updated: { starts_at: '2026-11-27T23:00:00+00:00', ends_at: '2026-11-28T01:00:00+00:00' },

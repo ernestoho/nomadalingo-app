@@ -1036,4 +1036,111 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------------------
+-- 24-hour reminders
+--
+-- `enqueue_due_reminders()` is what the worker calls before it drains. What
+-- must hold: only seated members of an event starting within 24 hours are
+-- reminded; a second run adds nothing; the waitlist is not reminded; and a
+-- cancelled, unpublished or distant event produces no reminder at all.
+-- ---------------------------------------------------------------------------
+
+-- A member cannot enqueue reminders either — the grant is service_role only.
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+begin
+  begin
+    perform public.enqueue_due_reminders();
+    raise exception 'FAIL: a member was allowed to enqueue reminders';
+  exception
+    when insufficient_privilege then null;
+  end;
+end
+$$;
+reset role;
+
+do $$
+declare
+  near_event uuid := 'eeeeeeee-0000-4000-8000-000000000001';
+  far_event uuid := 'eeeeeeee-0000-4000-8000-000000000002';
+  cancelled_event uuid := 'eeeeeeee-0000-4000-8000-000000000003';
+  draft_event uuid := 'eeeeeeee-0000-4000-8000-000000000004';
+  first_run integer;
+  second_run integer;
+  reminder_rows integer;
+  locales text;
+begin
+  insert into public.events (id, title_es, title_en, starts_at, ends_at, capacity, published, cancelled_at)
+  values
+    (near_event, 'Cerca', 'Near', now() + interval '12 hours', now() + interval '14 hours', 10, true, null),
+    (far_event, 'Lejos', 'Far', now() + interval '48 hours', now() + interval '50 hours', 10, true, null),
+    (cancelled_event, 'Cancelado', 'Cancelled', now() + interval '12 hours', now() + interval '14 hours', 10, true, now()),
+    (draft_event, 'Borrador', 'Draft', now() + interval '12 hours', now() + interval '14 hours', 10, false, null)
+  on conflict (id) do nothing;
+
+  -- Carla writes Spanish, Bruno writes English: the reminder must follow each
+  -- recipient's own locale, not the event's or the sender's.
+  insert into public.event_rsvps (event_id, user_id) values
+    (near_event, '77777777-7777-7777-7777-777777777777'),
+    (near_event, '66666666-6666-6666-6666-666666666666'),
+    (far_event, '77777777-7777-7777-7777-777777777777'),
+    (cancelled_event, '77777777-7777-7777-7777-777777777777'),
+    (draft_event, '77777777-7777-7777-7777-777777777777')
+  on conflict do nothing;
+
+  -- On the waitlist, not seated: must not be told the meetup is coming up.
+  insert into public.event_waitlist (event_id, user_id) values
+    (near_event, '11111111-1111-1111-1111-111111111111')
+  on conflict do nothing;
+
+  first_run := public.enqueue_due_reminders();
+  if first_run <> 2 then
+    raise exception 'FAIL: the first run enqueued % reminders, expected the 2 seated members of the near event', first_run;
+  end if;
+
+  -- A worker that runs every ten minutes must not send the same reminder twice.
+  second_run := public.enqueue_due_reminders();
+  if second_run <> 0 then
+    raise exception 'FAIL: a second run enqueued % duplicate reminders', second_run;
+  end if;
+
+  select count(*), string_agg(locale, ',' order by locale)
+    into reminder_rows, locales
+    from public.notification_outbox
+   where kind = 'event_reminder'
+     and event_id = near_event;
+  if reminder_rows <> 2 then
+    raise exception 'FAIL: the near event has % reminders, expected 2', reminder_rows;
+  end if;
+  if locales <> 'en,es' then
+    raise exception 'FAIL: reminders were not written in each recipient''s locale (got %)', locales;
+  end if;
+
+  if exists (
+    select 1 from public.notification_outbox
+     where kind = 'event_reminder'
+       and event_id = near_event
+       and user_id = '11111111-1111-1111-1111-111111111111'
+  ) then
+    raise exception 'FAIL: a waitlisted member was reminded';
+  end if;
+
+  if exists (
+    select 1 from public.notification_outbox
+     where kind = 'event_reminder'
+       and event_id in (far_event, cancelled_event, draft_event)
+  ) then
+    raise exception 'FAIL: a reminder was queued for an event that is not due, cancelled, or unpublished';
+  end if;
+
+  if exists (
+    select 1 from public.notification_outbox
+     where kind = 'event_reminder' and state <> 'pending'
+  ) then
+    raise exception 'FAIL: reminders did not enter the queue as pending';
+  end if;
+end
+$$;
+
 select 'verify-meetups: all assertions passed' as result;

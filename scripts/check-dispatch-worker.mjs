@@ -129,9 +129,12 @@ console.log('1. --once without any transport must refuse:');
 
 console.log('\n2. --once --dev drains the queue end to end:');
 {
-  const calls = { claim: 0, finish: [], preview: 0 };
+  const calls = { claim: 0, finish: [], preview: 0, enqueue: 0 };
   const { url, close } = await withFakePostgREST((route, body, reply) => {
-    if (route.endsWith('/rpc/claim_notifications')) {
+    if (route.endsWith('/rpc/enqueue_due_reminders')) {
+      calls.enqueue += 1;
+      reply(200, 1);
+    } else if (route.endsWith('/rpc/claim_notifications')) {
       calls.claim += 1;
       // Batch 2: two rows, then the last one, then nothing — the loop's end
       // condition is "fewer rows than the batch", not "empty".
@@ -153,6 +156,7 @@ console.log('\n2. --once --dev drains the queue end to end:');
       SUPABASE_SERVICE_ROLE_KEY: 'smoke',
     });
     if (code !== 0) fail(`expected exit 0, got ${code}\n${stdout}\n${stderr}`);
+    if (calls.enqueue !== 1) fail(`expected exactly one reminder enqueue, got ${calls.enqueue}`);
     if (calls.claim !== 2) fail(`expected 2 claim calls, got ${calls.claim}`);
     if (calls.finish.length !== 3) fail(`expected one finish call per row (3), got ${calls.finish.length}`);
 
@@ -169,6 +173,7 @@ console.log('\n2. --once --dev drains the queue end to end:');
     if (!stdout.includes('sent 2 · skipped 1 · failed 0')) {
       fail(`the summary does not match what the server recorded:\n${stdout}`);
     }
+    if (!stdout.includes('Queued 1 reminder')) fail('the queued reminder was not reported');
     if (!stdout.includes('would send to ana@local')) fail('the log transport did not report the message');
     if (!stdout.includes('skipped: no_email')) fail('the skip was not reported');
     if (failures === 0) console.log('  ✓ claim loop, sent, skipped and finish calls all match');
@@ -179,9 +184,12 @@ console.log('\n2. --once --dev drains the queue end to end:');
 
 console.log('\n3. preview claims nothing and writes nothing:');
 {
-  const calls = { claim: 0, finish: 0, preview: 0 };
+  const calls = { claim: 0, finish: 0, preview: 0, enqueue: 0 };
   const { url, close } = await withFakePostgREST((route, _body, reply) => {
-    if (route.endsWith('/rpc/preview_notifications')) {
+    if (route.endsWith('/rpc/enqueue_due_reminders')) {
+      calls.enqueue += 1;
+      reply(200, 0);
+    } else if (route.endsWith('/rpc/preview_notifications')) {
       calls.preview += 1;
       reply(200, QUEUE);
     } else if (route.endsWith('/rpc/claim_notifications')) {
@@ -197,7 +205,9 @@ console.log('\n3. preview claims nothing and writes nothing:');
   try {
     const { code, stdout } = await runCli(['--batch=2'], { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: 'smoke' });
     if (code !== 0) fail(`expected exit 0, got ${code}`);
-    if (calls.claim !== 0 || calls.finish !== 0) fail('preview touched the queue');
+    if (calls.claim !== 0 || calls.finish !== 0 || calls.enqueue !== 0) {
+      fail('preview touched the queue');
+    }
     if (calls.preview !== 1) fail(`expected exactly one preview call, got ${calls.preview}`);
     if (!stdout.includes('3 messages due') || !stdout.includes('nothing claimed, nothing sent')) {
       fail(`preview did not say what it is:\n${stdout}`);

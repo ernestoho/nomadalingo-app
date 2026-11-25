@@ -1,0 +1,80 @@
+name: Notification delivery
+
+# Drains `notification_outbox` every ten minutes.
+#
+# The queue contract lives in SQL (claim with SKIP LOCKED, lease, backoff, park
+# at the ceiling), so this job only has to run the worker often enough that a
+# five-minute lease never expires before its row is finished. Ten minutes is a
+# safe margin: a crashed run delays a message, it does not lose one.
+#
+# The worker has no runtime dependencies — it imports the product copy straight
+# from `lib/notifications.ts` and Node 24 strips the types — so there is no
+# `npm ci` step and nothing to audit here.
+#
+# Side effect worth knowing: a scheduled job also keeps a free-plan Supabase
+# project from pausing after a week of inactivity.
+#
+# Secrets required (Settings → Secrets and variables → Actions):
+#   SUPABASE_SERVICE_ROLE_KEY   the dispatch functions are service_role only
+#   RESEND_API_KEY              email transport
+#   MAIL_FROM                   e.g. "NómadaLingo <hola@nomadalingo.com>"
+#
+# Until all three exist the job skips with a warning instead of failing every
+# ten minutes, and it names the one that is missing.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notification-delivery
+  cancel-in-progress: false
+
+env:
+  # Public project URL, the same one the app ships with.
+  SUPABASE_URL: https://ccbxqpsxfgqqrwpkofba.supabase.co
+
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the transport is configured
+        id: guard
+        env:
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESEND_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM_VALUE: ${{ secrets.MAIL_FROM }}
+        run: |
+          missing=""
+          [ -z "$SERVICE_KEY" ] && missing="$missing SUPABASE_SERVICE_ROLE_KEY"
+          [ -z "$RESEND_KEY" ] && missing="$missing RESEND_API_KEY"
+          [ -z "$MAIL_FROM_VALUE" ] && missing="$missing MAIL_FROM"
+          if [ -n "$missing" ]; then
+            echo "::warning::Not sending yet — missing secret(s):$missing. Add them in Settings → Secrets and variables → Actions."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Drain the outbox
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        # Exit 0: nothing to do or everything handled. 1: a message failed and is
+        # back in the queue with backoff. 2: the worker cannot run at all.
+        run: npm run notify:send
