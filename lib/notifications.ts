@@ -73,6 +73,7 @@ export type SkipReason =
   | 'no_email'
   | 'no_event'
   | 'event_cancelled'
+  | 'event_past'
   | 'missing_copy'
   | 'unknown_kind';
 
@@ -125,6 +126,19 @@ export function renderNotification(row: DispatchRow): RenderOutcome {
       deliver: false,
       reason: 'event_cancelled',
       detail: 'the meetup was cancelled after this message was queued',
+    };
+  }
+
+  // A message about a meetup that is already over has missed its moment. The
+  // queue only holds pre-event copy, so the honest outcome is a visible skip —
+  // "your seat is booked" three days after the event is worse than silence.
+  // Judged on `ends_at` when we have it, so nobody is skipped mid-event.
+  const eventEnd = row.ends_at ? new Date(row.ends_at).getTime() : new Date(row.starts_at).getTime();
+  if (Number.isFinite(eventEnd) && eventEnd < Date.now()) {
+    return {
+      deliver: false,
+      reason: 'event_past',
+      detail: 'the meetup is already over',
     };
   }
 

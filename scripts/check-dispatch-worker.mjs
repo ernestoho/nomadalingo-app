@@ -26,6 +26,11 @@ import { fileURLToPath } from 'node:url';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'send-notifications.mjs');
 
+// Future times: the renderer refuses to send copy about a meetup that is over,
+// and this fixture must not turn into that case when the calendar moves on.
+const SOON = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+const SOON_END = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000 + 2 * 60 * 60 * 1000).toISOString();
+
 /** One row in the shape the real dispatch functions return. */
 const ROW = {
   id: '11111111-1111-4111-8111-111111111101',
@@ -39,8 +44,8 @@ const ROW = {
   event_id: 'cccccccc-0000-0000-0000-000000000002',
   event_title_es: 'Intercambio',
   event_title_en: 'Exchange',
-  starts_at: '2026-11-26T22:30:00+00:00',
-  ends_at: '2026-11-27T00:30:00+00:00',
+  starts_at: SOON,
+  ends_at: SOON_END,
   event_area: 'Bávaro',
   location_name: null,
   venue_name: 'Marina Cap Cana',

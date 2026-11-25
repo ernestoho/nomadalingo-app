@@ -247,6 +247,12 @@ What was built on 2026-11-24 (commit below), and proven locally:
 - `lib/notifications.ts` holds the bilingual copy for the six kinds the product
   actually enqueues; the three declared but unproduced kinds are skipped as
   `unknown_kind` rather than invented.
+- Copy that can no longer be true is skipped, not sent: no address (`no_email`),
+  meetup deleted (`no_event`), cancelled after queueing (`event_cancelled`), or
+  already over (`event_past`). The last one was added after the first production
+  probe showed the only queued row was a confirmation for a meetup that ended on
+  21 Nov — it now skips instead of emailing "your seat is booked" three days
+  late.
 
 Proof, all local: the harness asserts grant refusals, that a preview takes no
 lease, that a second worker gets zero rows, backoff, skip, and park-at-max; two
@@ -256,9 +262,16 @@ through `renderNotification` (11 deliverable, 1 correctly skipped for a missing
 address); a fake-PostgREST smoke test runs the CLI end to end; and a copy check
 covers every produced kind in both languages plus the guard cases.
 
-Still outstanding before members receive anything — see Blockers: the migration
-needs approval to apply, a provider key and `MAIL_FROM` need to exist, and
-something needs to run the worker on a schedule.
+Applied to `ccbxqpsxfgqqrwpkofba` on 2026-11-24 (approved, one transaction) and
+probed read-only: the two nullable columns, the partial due index, the composite
+type and all five functions exist, the three dispatch functions are granted to
+`service_role` only, and `preview_notifications(5)` returned the one pending row
+without taking a lease or counting an attempt (state `pending`, `attempts` 0,
+`locked_until` null before and after).
+
+Still outstanding before members receive anything — see Blockers: a provider key
+and `MAIL_FROM` need to exist, and something needs to run the worker on a
+schedule.
 
 ---
 
@@ -502,7 +515,7 @@ node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
 | 2026-11-19 | The three 2.0 migrations were verified locally but not on the hosted project, so Explore, the event page and the public page had no tables to read. | Approved and applied one at a time to `ccbxqpsxfgqqrwpkofba` with verification after each. Additive only; no drops, no renames, no data deleted. Follow-up probe (inside `begin … rollback`, DB byte-identical after) covered the final-seat race, waitlist promotion, notification enqueue, member refusal of `event_roster` (`42501`) and owner access. | RESOLVED |
 | 2026-11-19 | Bootstrap gap: the project had **0** admin rows, so the `staff_roles` backfill created no owner and `grant_staff_role` had no one who could call it. | Seeded `jenventurag@gmail.com` (`3320beff-8f2a-472b-bf00-b261e588f0b1`) and `junior.ho@gmail.com` (`6ebfbe9a-cc80-48ed-accd-f0d1fa9a4fba`) as `owner`; `is_owner()` probe returns true for both. | RESOLVED |
 | 2026-11-18 | Four 1.0 creative assets are `WAITING_FOR_REVIEW` in submission `5ec00ea5-0f9d-4349-a0d3-709244994419`. | No action needed unless Apple rejects; re-check before the 2.0 submission. | WATCH |
-| 2026-11-24 | **Nothing delivers the outbox.** The worker and its queue contract are written and proven locally, but `20261124000100_notification_dispatch.sql` is **not applied** to `ccbxqpsxfgqqrwpkofba`, no provider key or `MAIL_FROM` exists, and nothing runs the worker on a schedule. The seeded `rsvp_confirmed` has been queued since 2026-11-19. | Before the pilot, in this order: (1) approve applying the dispatch migration; (2) create a Resend key and verify the sending domain; (3) decide where the worker runs (`pg_cron` + `pg_net`, a GitHub Action, or an EAS Workflow) and how loud a failure is; (4) run `npm run notify:preview` against production (read-only) before the first `notify:send`. Each of 1–3 is a hard stop and needs your approval. | OPEN |
+| 2026-11-24 | **Nothing delivers the outbox.** The worker and its queue contract are written and proven locally, but `20261124000100_notification_dispatch.sql` is **not applied** to `ccbxqpsxfgqqrwpkofba`, no provider key or `MAIL_FROM` exists, and nothing runs the worker on a schedule. The one pending row is a `rsvp_confirmed` for `Cowork y café` on 21 Nov, from a member who no longer holds a seat — the worker will mark it `skipped` / `event_past` rather than email it, so the first real run sends nothing. | Before the pilot, in this order: (1) approve applying the dispatch migration; (2) create a Resend key and verify the sending domain; (3) decide where the worker runs (`pg_cron` + `pg_net`, a GitHub Action, or an EAS Workflow) and how loud a failure is; (4) run `npm run notify:preview` against production (read-only) before the first `notify:send`. Each of 1–3 is a hard stop and needs your approval. | OPEN |
 | 2026-11-24 | `event_reminder`, `waitlist_expired` and `introduction` are declared in `notification_kind` but **no SQL enqueues them**, so nobody is reminded 24 h before a meetup and there is no waitlist hold window — a promoted member is confirmed immediately and permanently. | Decide before the pilot whether reminders are in scope; if not, the product should say the seat is held only by email and members must cancel to free it. The worker skips these kinds visibly (`unknown_kind`) rather than inventing copy. | OPEN |
 | 2026-11-24 | Gate 2's device-only checks cannot run in this environment: `xcodebuild` is unavailable (Command Line Tools only), there is no Android SDK, and the repo has no `ios/` or `android/` directory. | Run them where a simulator exists — `npx expo run:ios` on a machine with Xcode (that writes `ios/`), or an EAS cloud simulator — then close the safe-area, keyboard, 200 % text, accessibility-label and console-capture items. Until then Gate 2 keeps the web evidence it has and stays `IN_PROGRESS`. | BLOCKED |
 | 2026-11-24 | Supabase advisors flag `function_search_path_mutable` on `has_blocked_terms`, and `authenticated_security_definer_function_executable` across the RPCs. | Gate 6: pin `search_path` on that function. The `security definer` grants are intentional for the staff RPCs, which each re-check the caller's role — review them one by one and record the reasoning rather than blanket-revoking. | WATCH |

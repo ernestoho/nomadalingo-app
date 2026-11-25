@@ -13,6 +13,13 @@
 
 import { renderNotification } from '../lib/notifications.ts';
 
+// Relative dates: a fixture pinned to a calendar day would silently turn into
+// "the meetup is already over" once that day passed, and the check would start
+// failing for a reason that has nothing to do with the copy.
+const SOON = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+const SOON_END = new Date(SOON.getTime() + 2 * 60 * 60 * 1000);
+const PAST = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+
 const base = {
   id: '00000000-0000-4000-8000-000000000000',
   kind: 'rsvp_confirmed',
@@ -25,8 +32,8 @@ const base = {
   event_id: 'cccccccc-0000-0000-0000-000000000001',
   event_title_es: 'Intercambio español–inglés',
   event_title_en: 'Spanish–English exchange',
-  starts_at: '2026-11-26T22:30:00+00:00',
-  ends_at: '2026-11-27T00:30:00+00:00',
+  starts_at: SOON.toISOString(),
+  ends_at: SOON_END.toISOString(),
   event_area: 'Bávaro',
   location_name: 'Café de la playa',
   venue_name: 'Marina Cap Cana',
@@ -133,6 +140,7 @@ const guardCases = [
   { label: 'cancelled meetup, confirmation', row: { ...base, cancelled_at: '2026-11-24T00:00:00Z' }, expected: 'event_cancelled' },
   { label: 'meetup deleted', row: { ...base, event_id: null }, expected: 'no_event' },
   { label: 'announcement with no words', row: { ...base, kind: 'event_announcement', payload: {} }, expected: 'missing_copy' },
+  { label: 'meetup already over', row: { ...base, ends_at: new Date(PAST.getTime() + 3600000).toISOString(), starts_at: PAST.toISOString() }, expected: 'event_past' },
 ];
 for (const { label, row, expected } of guardCases) {
   const outcome = renderNotification(row);
