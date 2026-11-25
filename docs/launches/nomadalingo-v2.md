@@ -170,6 +170,8 @@ switches. Accounts, RSVPs, conversations and reports survive untouched.
 | `notification_outbox` | new: `kind`, `event_id`, `user_id`, `locale`, `payload` jsonb, `state`, `attempts`, `last_error`, `sent_at` | confirmations, reminders, promotions, delivery status |
 | `notification_outbox.broadcast_id` | added 2026-11-24, nullable + partial index | one fan-out is one line in the dashboard, not one line per member |
 | `announce_to_event()` / `staff_outbox()` | added 2026-11-24 | staff-written announcement to one occurrence; role-scoped read of the queue without widening `notification_outbox` RLS |
+| `notification_outbox.locked_until` / `locked_by` | added 2026-11-24, partial due index | 5-minute lease so a crashed worker delays a message instead of losing or double-sending it |
+| `notification_max_attempts()`, `notification_dispatch` type, `preview/claim/finish_notification()` | added 2026-11-24, `service_role` only | the queue contract: claim with `SKIP LOCKED`, record outcome, retry with backoff, park at the ceiling |
 | `profiles` | add `comfort_level`, `home_area`, `suspended_until`, `suspension_reason`; spoken/practised languages stay in the existing `spoken_languages` / `learning_languages` | table placement, matching, suspension |
 | `reports` | add `event_id`, `evidence` jsonb (existing `status` / `admin_notes` / `reviewed_by` carry the outcome) | moderation with evidence |
 
@@ -226,11 +228,37 @@ Multi-recipient messages share a `broadcast_id`, so the dashboard shows one line
 per message instead of one line per member, while each row still carries the
 individual's name.
 
-**There is no delivery worker yet.** Rows are written `pending` and stay
-`pending`; the communications screen shows that real state and says so instead
-of implying delivery. The seeded `rsvp_confirmed` row has been queued since
-2026-11-19. Sending is a Phase 2 prerequisite for the pilot, not a 2.0 feature —
-see Blockers.
+**The worker exists; the migration that enables it is not deployed.** Rows are
+written `pending`, and the communications screen shows that real state instead
+of implying delivery — the seeded `rsvp_confirmed` row has been queued since
+2026-11-19.
+
+What was built on 2026-11-24 (commit below), and proven locally:
+
+- `claim_notifications()` takes a batch with `FOR UPDATE SKIP LOCKED`, bumps the
+  attempt counter and sets a 5-minute lease; `finish_notification()` records
+  `sent`, returns `failed` to the queue with 5·attempts backoff, parks it
+  `failed` at the ceiling (`notification_max_attempts()` = 5), and marks
+  permanently undeliverable rows `skipped` with the reason kept;
+  `preview_notifications()` shows exactly what would go out without taking a
+  lease. All three are `service_role`-only.
+- `scripts/send-notifications.mjs` claims, renders and records; it never chooses
+  a recipient and never retries on its own. Preview is the default mode.
+- `lib/notifications.ts` holds the bilingual copy for the six kinds the product
+  actually enqueues; the three declared but unproduced kinds are skipped as
+  `unknown_kind` rather than invented.
+
+Proof, all local: the harness asserts grant refusals, that a preview takes no
+lease, that a second worker gets zero rows, backoff, skip, and park-at-max; two
+real parallel worker sessions race one row and exactly one wins
+(`worker-1=1, worker-2=0`); 12 real rows from `preview_notifications()` render
+through `renderNotification` (11 deliverable, 1 correctly skipped for a missing
+address); a fake-PostgREST smoke test runs the CLI end to end; and a copy check
+covers every produced kind in both languages plus the guard cases.
+
+Still outstanding before members receive anything — see Blockers: the migration
+needs approval to apply, a provider key and `MAIL_FROM` need to exist, and
+something needs to run the worker on a schedule.
 
 ---
 
@@ -300,6 +328,8 @@ $ bash scripts/db-local.sh
 verify-meetups: all assertions passed
 ==> race: two members, one seat
 ==> race passed (ana=waitlisted, bruno=confirmed)
+==> race: two workers, one notification
+==> dispatch race passed (worker-1=1, worker-2=0)
 ==> all local checks passed
 ```
 
@@ -395,7 +425,7 @@ phase 3 is post-2.0 and opens a new milestone.
 | # | Phase | Status | Evidence / notes | Date |
 | --- | --- | --- | --- | --- |
 | 1 | Project initialization | PASS | Reuse/extend/new matrix above; gamified work archived on `archive/gamified-v2` (`c9bd21b`); `main` clean at `722ce01`. Backend restored and verified (see incident record): `ACTIVE_HEALTHY`, auth `200`, data intact. | 2026-11-18 |
-| 2 | Development & implementation | IN_PROGRESS | Schema (three additive migrations) + local contract harness committed at `fef3a79`; member app committed at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`; dashboard at `051159f`; staff communications at `54a6356`. All four migrations are applied to `ccbxqpsxfgqqrwpkofba` and pilot content is seeded there. Remaining before this phase closes: check-in capture in the dashboard against a live event, and the delivery worker (see Blockers). | 2026-11-24 |
+| 2 | Development & implementation | IN_PROGRESS | Schema + local contract harness committed at `fef3a79`; member app at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`; dashboard at `051159f`; staff communications at `54a6356`; notification delivery worker (`lib/notifications.ts`, `scripts/send-notifications.mjs`, dispatch migration) at the commit named below. **Four of five migrations are applied** to `ccbxqpsxfgqqrwpkofba`; `20261124000100_notification_dispatch.sql` awaits approval. Remaining before this phase closes: apply the dispatch migration, connect and schedule a sender, and prove check-in capture against a live event. | 2026-11-24 |
 | 3 | UI/UX QA | IN_PROGRESS | Member web walkthrough at 430×932 and 360×780, ES and EN, against production data; dashboard walkthrough at 1280×1000 and 390×844 on all six routes (see Gate 2). Device-only checks (safe areas, keyboard, large text, accessibility inspector) not yet run — no simulator build in this session. | 2026-11-24 |
 | 4 | Branding & assets | NOT_STARTED | | |
 | 5 | Screenshots | NOT_STARTED | | |
@@ -415,7 +445,7 @@ Statuses: `NOT_STARTED`, `IN_PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `N/A`.
 
 | # | Gate | Status | Evidence | Date |
 | --- | --- | --- | --- | --- |
-| 1 | Development readiness | PASS | `npx tsc --noEmit` exit 0. `npm run lint` exit 0 (three pre-existing warnings: `lib/auth-actions.ts:49`, `components/AuthRouteGuard.tsx:20`, `components/InstallPrompt.tsx:63`). `npx expo export --platform web` exits 0 with no new warnings. `npx expo-doctor` 21/21. `npx expo install --check` → "Dependencies are up to date". Secrets scan: the only `service_role` hits are role names in `supabase/local/bootstrap.sql`; no key material committed. All four migrations are applied to `ccbxqpsxfgqqrwpkofba` (2+4+3 new tables, 9 event columns, 14 staff RPCs, plus `announce_to_event`/`staff_outbox` and the `event_announcement` enum value, 0 missing slug, `rsvp_count` drift 0) and the app boots and runs both the member loop and the dashboard against that project. | 2026-11-24 |
+| 1 | Development readiness | PASS | `npx tsc --noEmit` exit 0. `npm run lint` exit 0 (three pre-existing warnings: `lib/auth-actions.ts:49`, `components/AuthRouteGuard.tsx:20`, `components/InstallPrompt.tsx:63`). `npx expo export --platform web` exits 0 with no new warnings. `npx expo-doctor` 21/21. `npx expo install --check` → "Dependencies are up to date". Secrets scan: the only `service_role` hits are role names in `supabase/local/bootstrap.sql`; no key material committed. Four migrations are applied to `ccbxqpsxfgqqrwpkofba` (2+4+3 new tables, 9 event columns, 14 staff RPCs, plus `announce_to_event`/`staff_outbox` and the `event_announcement` enum value, 0 missing slug, `rsvp_count` drift 0) and the app boots and runs both the member loop and the dashboard against that project. The fifth (`20261124000100_notification_dispatch.sql`) is written, replayed and asserted locally but not applied — it is gated on approval, not on code. Worker-side checks pass provider-free: `npm run notify:check`, `npm run notify:smoke`, and a render of 12 real rows dumped from `preview_notifications()` in the local replay. | 2026-11-24 |
 | 2 | UI/UX validation | IN_PROGRESS | Web walkthrough against production data, pinned 430×932 (2× DSF) and 360×780, ES and EN: launch, `/(auth)`, onboarding, public share page, Explore, event detail, My Events, edit-profile, waitlist, cancel and confirm dialogs. `scripts/audit-web-layout.mjs` reports `overflow: 0` and no element past the viewport edge on Explore and the public page. Loading/empty/error states inspected in code and forced via filters. No placeholder copy (`grep` clean). Core loop driven through real UI clicks: RSVP (`rsvp_count` 0→1), cancel (1→0), waitlist claim (position 1), leave waitlist, rejoin, promotion on another member's cancellation. Dashboard walked at 1280×1000 and 390×844, ES and EN, on all six routes: page `scrollWidth` equals the viewport on every one; the only horizontal scroll is the intentional pill nav, the only clipped text is `numberOfLines` ellipsis. Occurrence creation, single-date reschedule, publish and announce driven through the dashboard's own controls against production. **Not yet done:** back navigation, safe areas on a notched device, keyboard coverage on every form, 200% text, icon-only labels via accessibility inspector, dark mode (the app currently pins `userInterfaceStyle: "light"`), and console-error capture on device — all require a simulator or device build. | 2026-11-24 |
 | 3 | Branding & asset completeness | NOT_STARTED | | |
 | 4 | Screenshot validation | NOT_STARTED | | |
@@ -472,7 +502,8 @@ node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
 | 2026-11-19 | The three 2.0 migrations were verified locally but not on the hosted project, so Explore, the event page and the public page had no tables to read. | Approved and applied one at a time to `ccbxqpsxfgqqrwpkofba` with verification after each. Additive only; no drops, no renames, no data deleted. Follow-up probe (inside `begin … rollback`, DB byte-identical after) covered the final-seat race, waitlist promotion, notification enqueue, member refusal of `event_roster` (`42501`) and owner access. | RESOLVED |
 | 2026-11-19 | Bootstrap gap: the project had **0** admin rows, so the `staff_roles` backfill created no owner and `grant_staff_role` had no one who could call it. | Seeded `jenventurag@gmail.com` (`3320beff-8f2a-472b-bf00-b261e588f0b1`) and `junior.ho@gmail.com` (`6ebfbe9a-cc80-48ed-accd-f0d1fa9a4fba`) as `owner`; `is_owner()` probe returns true for both. | RESOLVED |
 | 2026-11-18 | Four 1.0 creative assets are `WAITING_FOR_REVIEW` in submission `5ec00ea5-0f9d-4349-a0d3-709244994419`. | No action needed unless Apple rejects; re-check before the 2.0 submission. | WATCH |
-| 2026-11-24 | **Nothing delivers the outbox.** Rows are written `pending` and stay `pending` — the seeded `rsvp_confirmed` has been queued since 2026-11-19 — so members receive no confirmation, reminder, promotion or announcement by email or push. | Before the pilot: either build the delivery worker (Resend / Expo push) or declare that the pilot runs on in-app surfaces only and stop writing rows nobody sends. The communications screen already states the real state rather than implying delivery. | OPEN |
+| 2026-11-24 | **Nothing delivers the outbox.** The worker and its queue contract are written and proven locally, but `20261124000100_notification_dispatch.sql` is **not applied** to `ccbxqpsxfgqqrwpkofba`, no provider key or `MAIL_FROM` exists, and nothing runs the worker on a schedule. The seeded `rsvp_confirmed` has been queued since 2026-11-19. | Before the pilot, in this order: (1) approve applying the dispatch migration; (2) create a Resend key and verify the sending domain; (3) decide where the worker runs (`pg_cron` + `pg_net`, a GitHub Action, or an EAS Workflow) and how loud a failure is; (4) run `npm run notify:preview` against production (read-only) before the first `notify:send`. Each of 1–3 is a hard stop and needs your approval. | OPEN |
+| 2026-11-24 | `event_reminder`, `waitlist_expired` and `introduction` are declared in `notification_kind` but **no SQL enqueues them**, so nobody is reminded 24 h before a meetup and there is no waitlist hold window — a promoted member is confirmed immediately and permanently. | Decide before the pilot whether reminders are in scope; if not, the product should say the seat is held only by email and members must cancel to free it. The worker skips these kinds visibly (`unknown_kind`) rather than inventing copy. | OPEN |
 | 2026-11-24 | Gate 2's device-only checks cannot run in this environment: `xcodebuild` is unavailable (Command Line Tools only), there is no Android SDK, and the repo has no `ios/` or `android/` directory. | Run them where a simulator exists — `npx expo run:ios` on a machine with Xcode (that writes `ios/`), or an EAS cloud simulator — then close the safe-area, keyboard, 200 % text, accessibility-label and console-capture items. Until then Gate 2 keeps the web evidence it has and stays `IN_PROGRESS`. | BLOCKED |
 | 2026-11-24 | Supabase advisors flag `function_search_path_mutable` on `has_blocked_terms`, and `authenticated_security_definer_function_executable` across the RPCs. | Gate 6: pin `search_path` on that function. The `security definer` grants are intentional for the staff RPCs, which each re-check the caller's role — review them one by one and record the reasoning rather than blanket-revoking. | WATCH |
 

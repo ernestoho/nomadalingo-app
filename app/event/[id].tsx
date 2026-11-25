@@ -23,6 +23,7 @@ import { Action, Copy, Heading, UI, layout } from '@/components/Coastal';
 import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
+import { BRAND_LINKS } from '@/lib/brand';
 import { useEvent, useEventSeatState, useMeetupActions } from '@/lib/data/meetups';
 import { useI18n } from '@/lib/i18n';
 import { formatLabel, languagesLabel, levelLabel, meetupErrorLabel } from '@/lib/labels';
@@ -36,8 +37,6 @@ import {
   mapsUrl,
 } from '@/lib/time';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
-
-const PUBLIC_WEB_ORIGIN = 'https://nomadalingoapp.expo.app';
 
 export default function EventDetailScreen() {
   const { id = '' } = useLocalSearchParams<{ id?: string }>();
@@ -129,9 +128,9 @@ export default function EventDetailScreen() {
     const slug = event.public_slug ?? event.id;
     await Share.share({
       message: es
-        ? `${event.title_es} · ${eventDateTime(startsAt!, language)}\n${PUBLIC_WEB_ORIGIN}/e/${slug}`
-        : `${event.title_en} · ${eventDateTime(startsAt!, language)}\n${PUBLIC_WEB_ORIGIN}/e/${slug}`,
-      url: `${PUBLIC_WEB_ORIGIN}/e/${slug}`,
+        ? `${event.title_es} · ${eventDateTime(startsAt!, language)}\n${BRAND_LINKS.web}/e/${slug}`
+        : `${event.title_en} · ${eventDateTime(startsAt!, language)}\n${BRAND_LINKS.web}/e/${slug}`,
+      url: `${BRAND_LINKS.web}/e/${slug}`,
       title: es ? event.title_es : event.title_en,
     });
   };

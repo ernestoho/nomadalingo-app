@@ -37,9 +37,7 @@ import {
   formatCostDop,
   wallClockToIso,
 } from '@/lib/time';
-import { BRAND_FONTS } from '@/lib/brand';
-
-const PUBLIC_ORIGIN = 'https://nomadalingoapp.expo.app';
+import { BRAND_FONTS, BRAND_LINKS } from '@/lib/brand';
 
 export default function StaffEventScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -142,7 +140,7 @@ export default function StaffEventScreen() {
         {data.public_slug ? (
           <Pressable
             accessibilityRole="link"
-            onPress={() => void Linking.openURL(`${PUBLIC_ORIGIN}/e/${data.public_slug}`)}
+            onPress={() => void Linking.openURL(`${BRAND_LINKS.web}/e/${data.public_slug}`)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 }}
           >
             <ExternalLink size={13} color={UI.tealDarker} strokeWidth={2.2} />

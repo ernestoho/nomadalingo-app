@@ -26,3 +26,11 @@ export const BRAND_FONTS = {
   bold: 'PlusJakartaSans_700Bold',
   heavy: 'PlusJakartaSans_800ExtraBold',
 } as const;
+
+/**
+ * The public web origin. Share links, calendar entries and notification emails
+ * all have to point at the same host, so it lives in one place.
+ */
+export const BRAND_LINKS = {
+  web: 'https://nomadalingoapp.expo.app',
+} as const;

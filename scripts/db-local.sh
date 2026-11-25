@@ -129,4 +129,45 @@ end
 echo "==> race passed (ana=${ANA_OUT}, bruno=${BRUNO_OUT})"
 rm -rf "${RACE_DIR}"
 
+# ---------------------------------------------------------------------------
+# Case 5 — two workers, one notification. A queue that hands the same row to
+# both senders double-mails a member; SKIP LOCKED is what prevents it.
+# ---------------------------------------------------------------------------
+
+echo "==> race: two workers, one notification"
+DISPATCH_DIR="$(mktemp -d)"
+
+# Park whatever the assertions left behind, so exactly one row is due.
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q \
+  -c "update public.notification_outbox set state = 'skipped', last_error = 'harness' where state in ('pending', 'sent');" \
+  -c "insert into public.notification_outbox (kind, locale) values ('rsvp_confirmed', 'es');"
+
+claim_one() {
+  psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -A -t \
+    -c "select count(*) from public.claim_notifications(1, '$1');" | tail -1
+}
+
+claim_one worker-1 > "${DISPATCH_DIR}/w1.out" 2>&1 &
+W1_PID=$!
+claim_one worker-2 > "${DISPATCH_DIR}/w2.out" 2>&1 &
+W2_PID=$!
+wait "$W1_PID" || true
+wait "$W2_PID" || true
+
+W1_OUT="$(tail -1 "${DISPATCH_DIR}/w1.out")"
+W2_OUT="$(tail -1 "${DISPATCH_DIR}/w2.out")"
+
+if [ "$(( W1_OUT + W2_OUT ))" -ne 1 ]; then
+  echo "DISPATCH RACE FAILED: worker-1 claimed ${W1_OUT}, worker-2 claimed ${W2_OUT}" >&2
+  exit 1
+fi
+
+if [ "$(psql -d "$DB_NAME" -A -t -c "select count(*) from public.notification_outbox where state = 'pending' and attempts > 0;")" -ne 1 ]; then
+  echo "DISPATCH RACE FAILED: the notification was not claimed exactly once" >&2
+  exit 1
+fi
+
+echo "==> dispatch race passed (worker-1=${W1_OUT}, worker-2=${W2_OUT})"
+rm -rf "${DISPATCH_DIR}"
+
 echo "==> all local checks passed"

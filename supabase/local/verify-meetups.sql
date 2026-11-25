@@ -880,4 +880,160 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Notification dispatch
+--
+-- The queue is drained by a worker with the service role. What must hold: a
+-- member can never claim or finish anything; two workers never get the same
+-- row; a failed send returns to the queue with backoff and is parked once the
+-- attempts are spent; a permanently undeliverable row is kept as 'skipped'
+-- rather than retried forever; and a preview never takes a lease.
+-- ---------------------------------------------------------------------------
+
+-- A member is refused at the grant, not at a role check inside the function.
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+begin
+  begin
+    perform count(*) from public.claim_notifications(5, 'intruder');
+    raise exception 'FAIL: a member was allowed to claim the outbox';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.finish_notification('00000000-0000-4000-8000-000000000000', 'sent');
+    raise exception 'FAIL: a member was allowed to finish a notification';
+  exception
+    when insufficient_privilege then null;
+  end;
+end
+$$;
+
+reset role;
+
+do $$
+declare
+  queued integer;
+  first_batch public.notification_dispatch[];
+  second_batch public.notification_dispatch[];
+  preview_count integer;
+  target uuid;
+  state_after public.notification_outbox%rowtype;
+  leased integer;
+begin
+  select count(*) into queued
+    from public.notification_outbox
+   where state = 'pending';
+
+  if queued < 5 then
+    raise exception 'FAIL: only % rows are queued; the dispatch assertions need at least 5', queued;
+  end if;
+
+  -- A preview must not take a lease: the row it shows is still claimable.
+  select count(*) into preview_count from public.preview_notifications(50);
+  if preview_count <> queued then
+    raise exception 'FAIL: preview showed % of % due rows', preview_count, queued;
+  end if;
+  if (select count(*) from public.notification_outbox
+       where state = 'pending' and locked_until is not null) <> 0 then
+    raise exception 'FAIL: preview_notifications took a lease';
+  end if;
+
+  -- One worker claims; a second worker must see none of those rows.
+  select array_agg(b) into first_batch from public.claim_notifications(50, 'worker-a') b;
+  if coalesce(array_length(first_batch, 1), 0) <> queued then
+    raise exception 'FAIL: the first worker claimed % of %', coalesce(array_length(first_batch, 1), 0), queued;
+  end if;
+
+  select array_agg(b) into second_batch from public.claim_notifications(50, 'worker-b') b;
+  if coalesce(array_length(second_batch, 1), 0) <> 0 then
+    raise exception 'FAIL: a second worker claimed % leased rows', array_length(second_batch, 1);
+  end if;
+
+  -- Claiming counted the attempt and leased the row to the worker that took it.
+  select * into state_after
+    from public.notification_outbox
+   where id = first_batch[1].id;
+  if state_after.attempts <> 1 then
+    raise exception 'FAIL: claim did not count an attempt (attempts=%)', state_after.attempts;
+  end if;
+  if state_after.locked_until is null or state_after.locked_by <> 'worker-a' then
+    raise exception 'FAIL: claim did not lease the row to its worker';
+  end if;
+
+  -- A send that fails goes back to the queue, but not immediately.
+  target := first_batch[1].id;
+  perform public.finish_notification(target, 'failed', 'smtp 421');
+  select * into state_after from public.notification_outbox where id = target;
+  if state_after.state <> 'pending' then
+    raise exception 'FAIL: a failed send left the queue (state=%)', state_after.state;
+  end if;
+  if state_after.last_error <> 'smtp 421' then
+    raise exception 'FAIL: the failure reason was not recorded';
+  end if;
+  if state_after.locked_until <= now() then
+    raise exception 'FAIL: a failed send was retried immediately instead of backing off';
+  end if;
+
+  -- A send that succeeds is done: no lease, a timestamp, no error.
+  target := first_batch[2].id;
+  perform public.finish_notification(target, 'sent');
+  select * into state_after from public.notification_outbox where id = target;
+  if state_after.state <> 'sent' or state_after.sent_at is null
+     or state_after.locked_until is not null or state_after.last_error is not null then
+    raise exception 'FAIL: a delivered row was not closed cleanly';
+  end if;
+
+  -- An undeliverable row is skipped, not retried and not silently dropped.
+  target := first_batch[3].id;
+  perform public.finish_notification(target, 'skipped', 'no_email');
+  select * into state_after from public.notification_outbox where id = target;
+  if state_after.state <> 'skipped' or state_after.last_error <> 'no_email' then
+    raise exception 'FAIL: a skipped row was not recorded with its reason';
+  end if;
+
+  -- Attempts are spent: the next failure parks the row instead of cycling.
+  target := first_batch[4].id;
+  update public.notification_outbox
+     set attempts = public.notification_max_attempts(),
+         locked_until = null
+   where id = target;
+  perform public.finish_notification(target, 'failed', 'mailbox full');
+  select * into state_after from public.notification_outbox where id = target;
+  if state_after.state <> 'failed' then
+    raise exception 'FAIL: an exhausted row stayed in the queue (state=%)', state_after.state;
+  end if;
+
+  -- A parked or delivered row is never claimable again.
+  select count(*) into leased
+    from public.claim_notifications(200, 'worker-c') b
+   where b.id in (first_batch[2].id, first_batch[4].id);
+  if leased <> 0 then
+    raise exception 'FAIL: a finished row was handed to a worker again';
+  end if;
+
+  -- An expired lease is recoverable: a worker that died must not strand a row.
+  target := first_batch[5].id;
+  update public.notification_outbox
+     set locked_until = now() - interval '1 minute', attempts = 1
+   where id = target;
+  select count(*) into leased
+    from public.claim_notifications(200, 'worker-d') b
+   where b.id = target;
+  if leased <> 1 then
+    raise exception 'FAIL: a row with an expired lease was not reclaimed';
+  end if;
+
+  -- An unknown outcome is refused rather than quietly treated as a retry.
+  begin
+    perform public.finish_notification(target, 'nonsense');
+    raise exception 'FAIL: an unknown outcome was accepted';
+  exception
+    when sqlstate '22023' then null;
+  end;
+end
+$$;
+
 select 'verify-meetups: all assertions passed' as result;

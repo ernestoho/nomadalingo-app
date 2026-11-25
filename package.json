@@ -10,6 +10,10 @@
     "build:pwa": "expo export -p web && workbox generateSW workbox-config.js",
     "lint": "oxlint --type-aware --type-check",
     "lint:css": "node scripts/lint-css.mjs",
+    "notify:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-notification-copy.mjs",
+    "notify:preview": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/send-notifications.mjs",
+    "notify:send": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/send-notifications.mjs --once",
+    "notify:smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-dispatch-worker.mjs",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check ."
   },
