@@ -173,14 +173,14 @@ isOneToOne: false
                   ]
                 },"event_rsvps": {
                   Row: {
-                    "created_at": string,"event_id": string,"user_id": string
+                    "created_at": string,"event_id": string,"hold_expires_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"event_id": string,"user_id": string
+                    "created_at"?: string,"event_id": string,"hold_expires_at"?: string | null,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"event_id"?: string,"user_id"?: string
+                    "created_at"?: string,"event_id"?: string,"hold_expires_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -520,6 +520,9 @@ isOneToOne: false
 "claim_event_seat":
 { Args: { "target_event_id": string }; Returns: string
                            },
+"confirm_event_seat":
+{ Args: { "target_event_id": string }; Returns: undefined
+                           },
 "create_chat_request":
 { Args: { "target_recipient_id": string }; Returns: string
                            },
@@ -640,6 +643,15 @@ isOneToOne: false
                            },
 "undo_check_in":
 { Args: { "target_event_id": string,"target_user_id": string }; Returns: undefined
+                           },
+"expire_waitlist_holds":
+{ Args: never; Returns: number
+                           },
+"waitlist_hold_deadline":
+{ Args: { "target_starts_at": string }; Returns: string
+                           },
+"waitlist_hold_window":
+{ Args: never; Returns: unknown
                            },
 "waitlist_position":
 { Args: { "target_event_id": string }; Returns: number

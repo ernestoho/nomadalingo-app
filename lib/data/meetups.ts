@@ -10,7 +10,12 @@ export type EventSeries = Tables<'event_series'>;
 export type EventFormat = Enums<'event_format'>;
 export type EventLevel = Enums<'event_level'>;
 
-export type SeatStatus = 'confirmed' | 'waitlisted';
+/**
+ * `held` is a seat a promotion gave you that you have not confirmed yet. It is
+ * real — it counts against capacity — but it goes back to the queue if you do
+ * not answer, which is why it is not the same as `confirmed`.
+ */
+export type SeatStatus = 'confirmed' | 'waitlisted' | 'held';
 
 export type ExploreFilters = {
   from: string;
@@ -90,6 +95,7 @@ export type EventSeatState = {
   position: number | null;
   checkedIn: boolean;
   optIn: boolean | null;
+  holdExpiresAt: string | null;
 };
 
 export function useEventSeatState(eventId?: string, userId?: string) {
@@ -100,7 +106,7 @@ export function useEventSeatState(eventId?: string, userId?: string) {
       const [rsvp, waitlist, attendance, optin] = await Promise.all([
         supabase
           .from('event_rsvps')
-          .select('event_id')
+          .select('event_id, hold_expires_at')
           .eq('event_id', eventId!)
           .eq('user_id', userId!)
           .maybeSingle(),
@@ -131,8 +137,12 @@ export function useEventSeatState(eventId?: string, userId?: string) {
 
       let status: SeatStatus | null = null;
       let position: number | null = null;
+      // Presence of a deadline, not the clock: the sweep is what ends a hold, so
+      // the app must not declare a seat gone while a late confirmation would
+      // still be accepted by the server.
+      const holdExpiresAt = rsvp.data?.hold_expires_at ?? null;
 
-      if (rsvp.data) status = 'confirmed';
+      if (rsvp.data) status = holdExpiresAt ? 'held' : 'confirmed';
       else if (waitlist.data) {
         status = 'waitlisted';
         const { data, error } = await supabase.rpc('waitlist_position', {
@@ -147,6 +157,7 @@ export function useEventSeatState(eventId?: string, userId?: string) {
         position,
         checkedIn: Boolean(attendance.data),
         optIn: optin.data ? optin.data.discoverable : null,
+        holdExpiresAt,
       };
     },
   });
@@ -157,6 +168,7 @@ export type MyEvent = {
   status: SeatStatus;
   position: number | null;
   checkedIn: boolean;
+  holdExpiresAt: string | null;
 };
 
 export function useMyEvents(userId?: string) {
@@ -167,7 +179,7 @@ export function useMyEvents(userId?: string) {
       const [rsvps, waitlist] = await Promise.all([
         supabase
           .from('event_rsvps')
-          .select(`event_id, event:events(${EVENT_SELECT})`)
+          .select(`event_id, hold_expires_at, event:events(${EVENT_SELECT})`)
           .eq('user_id', userId!)
           .order('created_at', { ascending: false }),
         supabase
@@ -191,9 +203,10 @@ export function useMyEvents(userId?: string) {
         .filter((row) => row.event)
         .map((row) => ({
           event: row.event,
-          status: 'confirmed' as const,
+          status: row.hold_expires_at ? ('held' as const) : ('confirmed' as const),
           position: null,
           checkedIn: checkedInIds.has(row.event_id),
+          holdExpiresAt: row.hold_expires_at ?? null,
         }));
 
       const queued: MyEvent[] = [];
@@ -207,6 +220,7 @@ export function useMyEvents(userId?: string) {
           status: 'waitlisted' as const,
           position: typeof data === 'number' ? data : null,
           checkedIn: false,
+          holdExpiresAt: null,
         });
       }
 
@@ -250,6 +264,16 @@ export function useMeetupActions() {
         });
         throwIfError(error);
         return data === 'waitlisted' ? 'waitlisted' : 'confirmed';
+      },
+      onSuccess: refresh,
+    }),
+    /** Answers a held seat. Idempotent on the server: nothing held, nothing changes. */
+    confirmSeat: useMutation({
+      mutationFn: async (eventId: string) => {
+        const { error } = await supabase.rpc('confirm_event_seat', {
+          target_event_id: eventId,
+        });
+        throwIfError(error);
       },
       onSuccess: refresh,
     }),

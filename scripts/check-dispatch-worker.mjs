@@ -129,9 +129,12 @@ console.log('1. --once without any transport must refuse:');
 
 console.log('\n2. --once --dev drains the queue end to end:');
 {
-  const calls = { claim: 0, finish: [], preview: 0, enqueue: 0 };
+  const calls = { claim: 0, finish: [], preview: 0, enqueue: 0, holds: 0 };
   const { url, close } = await withFakePostgREST((route, body, reply) => {
-    if (route.endsWith('/rpc/enqueue_due_reminders')) {
+    if (route.endsWith('/rpc/expire_waitlist_holds')) {
+      calls.holds += 1;
+      reply(200, 0);
+    } else if (route.endsWith('/rpc/enqueue_due_reminders')) {
       calls.enqueue += 1;
       reply(200, 1);
     } else if (route.endsWith('/rpc/claim_notifications')) {
@@ -157,6 +160,7 @@ console.log('\n2. --once --dev drains the queue end to end:');
     });
     if (code !== 0) fail(`expected exit 0, got ${code}\n${stdout}\n${stderr}`);
     if (calls.enqueue !== 1) fail(`expected exactly one reminder enqueue, got ${calls.enqueue}`);
+    if (calls.holds !== 1) fail(`expected exactly one hold sweep, got ${calls.holds}`);
     if (calls.claim !== 2) fail(`expected 2 claim calls, got ${calls.claim}`);
     if (calls.finish.length !== 3) fail(`expected one finish call per row (3), got ${calls.finish.length}`);
 
@@ -184,9 +188,12 @@ console.log('\n2. --once --dev drains the queue end to end:');
 
 console.log('\n3. preview claims nothing and writes nothing:');
 {
-  const calls = { claim: 0, finish: 0, preview: 0, enqueue: 0 };
+  const calls = { claim: 0, finish: 0, preview: 0, enqueue: 0, holds: 0 };
   const { url, close } = await withFakePostgREST((route, _body, reply) => {
-    if (route.endsWith('/rpc/enqueue_due_reminders')) {
+    if (route.endsWith('/rpc/expire_waitlist_holds')) {
+      calls.holds += 1;
+      reply(200, 0);
+    } else if (route.endsWith('/rpc/enqueue_due_reminders')) {
       calls.enqueue += 1;
       reply(200, 0);
     } else if (route.endsWith('/rpc/preview_notifications')) {
@@ -205,7 +212,7 @@ console.log('\n3. preview claims nothing and writes nothing:');
   try {
     const { code, stdout } = await runCli(['--batch=2'], { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: 'smoke' });
     if (code !== 0) fail(`expected exit 0, got ${code}`);
-    if (calls.claim !== 0 || calls.finish !== 0 || calls.enqueue !== 0) {
+    if (calls.claim !== 0 || calls.finish !== 0 || calls.enqueue !== 0 || calls.holds !== 0) {
       fail('preview touched the queue');
     }
     if (calls.preview !== 1) fail(`expected exactly one preview call, got ${calls.preview}`);

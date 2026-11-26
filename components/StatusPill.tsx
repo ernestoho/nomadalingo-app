@@ -1,10 +1,16 @@
 import { View } from 'react-native';
-import { Check, Clock3, Hourglass, X } from 'lucide-react-native';
+import { AlarmClock, Check, Clock3, Hourglass, X } from 'lucide-react-native';
 
 import { Copy, UI } from '@/components/Coastal';
 import type { AppLanguage } from '@/lib/i18n';
 
-export type SeatPillState = 'confirmed' | 'waitlisted' | 'checked_in' | 'cancelled' | 'past';
+export type SeatPillState =
+  | 'confirmed'
+  | 'waitlisted'
+  | 'held'
+  | 'checked_in'
+  | 'cancelled'
+  | 'past';
 
 const TONE: Record<
   SeatPillState,
@@ -23,6 +29,13 @@ const TONE: Record<
     Icon: Hourglass,
     es: 'En lista de espera',
     en: 'Waitlisted',
+  },
+  held: {
+    bg: UI.holdLight,
+    fg: UI.holdInk,
+    Icon: AlarmClock,
+    es: 'Confirma tu lugar',
+    en: 'Confirm your spot',
   },
   checked_in: {
     bg: UI.coralLight,

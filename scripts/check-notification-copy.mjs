@@ -52,20 +52,26 @@ const base = {
   rsvp_count: 9,
   waitlist_position: null,
   created_at: '2026-11-24T02:00:00+00:00',
+  // A promotion carries the deadline it came with; null means the seat was
+  // given outright (the meetup was too close for a hold) or already confirmed.
+  hold_expires_at: null,
 };
+
+const HOLD = new Date(Date.now() + 10 * 60 * 60 * 1000).toISOString();
 
 const PRODUCED = [
   'rsvp_confirmed',
   'waitlist_joined',
   'waitlist_promoted',
+  'waitlist_expired',
   'event_reminder',
   'event_updated',
   'event_cancelled',
   'event_announcement',
 ];
 
-// The enum knows these; nothing enqueues them yet. They must not be invented.
-const NOT_PRODUCED = ['waitlist_expired', 'introduction'];
+// The enum knows this one; nothing enqueues it yet. It must not be invented.
+const NOT_PRODUCED = ['introduction'];
 
 const payloads = {
   event_updated: { starts_at: '2026-11-27T23:00:00+00:00', ends_at: '2026-11-28T01:00:00+00:00' },
@@ -91,6 +97,7 @@ function check(kind, locale) {
     locale,
     payload: payloads[kind] ?? {},
     waitlist_position: kind === 'waitlist_joined' ? 3 : null,
+    hold_expires_at: kind === 'waitlist_promoted' ? HOLD : null,
   };
   const outcome = renderNotification(row);
   if (!outcome.deliver) {
@@ -118,6 +125,14 @@ function check(kind, locale) {
   if (kind === 'event_cancelled' && !text.includes(payloads.event_cancelled[`reason_${locale}`])) {
     problems.push('cancellation reason missing');
   }
+  if (kind === 'waitlist_promoted' && !/hasta el|until/.test(text)) {
+    problems.push('promotion does not state when the hold ends');
+  }
+  // An expired hold must say what happened and leave the door open; it must not
+  // read as a reprimand.
+  if (kind === 'waitlist_expired' && !/lista de espera|waitlist again/.test(text)) {
+    problems.push('expired hold does not say they can rejoin');
+  }
   if (problems.length) fail(`${kind} [${locale}]: ${problems.join('; ')}`);
   else console.log(`  ✓ ${kind} [${locale}]  “${subject}”`);
 }
@@ -141,6 +156,8 @@ const guardCases = [
   { label: 'cancelled meetup, confirmation', row: { ...base, cancelled_at: '2026-11-24T00:00:00Z' }, expected: 'event_cancelled' },
   { label: 'meetup deleted', row: { ...base, event_id: null }, expected: 'no_event' },
   { label: 'announcement with no words', row: { ...base, kind: 'event_announcement', payload: {} }, expected: 'missing_copy' },
+  { label: 'promotion already confirmed', row: { ...base, kind: 'waitlist_promoted', payload: {}, hold_expires_at: null }, expected: 'seat_settled' },
+  { label: 'hold expired before it was sent', row: { ...base, kind: 'waitlist_promoted', payload: {}, hold_expires_at: new Date(Date.now() - 60000).toISOString() }, expected: 'seat_settled' },
   { label: 'meetup already over', row: { ...base, ends_at: new Date(PAST.getTime() + 3600000).toISOString(), starts_at: PAST.toISOString() }, expected: 'event_past' },
 ];
 for (const { label, row, expected } of guardCases) {
@@ -149,6 +166,19 @@ for (const { label, row, expected } of guardCases) {
   else if (outcome.reason !== expected) fail(`${label} skipped as ${outcome.reason}, expected ${expected}`);
   else console.log(`  ✓ ${label} → skipped (${outcome.reason})`);
 }
+
+// A promotion that carried no hold (the meetup was too close to hold one) is a
+// real, final seat and must still be delivered as confirmed.
+const definitive = renderNotification({
+  ...base,
+  kind: 'waitlist_promoted',
+  payload: { definitive: true },
+  hold_expires_at: null,
+});
+if (!definitive.deliver) fail('a definitive promotion was skipped');
+else if (!/quedó confirmada|is confirmed/.test(definitive.message.text)) {
+  fail('a definitive promotion did not say the seat is confirmed');
+} else console.log('  ✓ a definitive promotion is delivered as confirmed');
 
 // A cancelled meetup still has to be able to say it was cancelled.
 const cancelled = renderNotification({

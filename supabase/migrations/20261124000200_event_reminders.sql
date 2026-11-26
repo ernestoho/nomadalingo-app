@@ -13,7 +13,9 @@
 --     overlap) cannot send the same reminder twice.
 --   * the audience is the people holding a seat, not the waitlist. Someone on
 --     the waitlist is not coming, and telling them "your meetup is coming up"
---     would be a lie about a seat they do not have.
+--     would be a lie about a seat they do not have. A *held* seat is excluded
+--     too (see `20261124000300_waitlist_hold.sql`): it is not confirmed yet, and
+--     a reminder would read as though it were.
 --
 -- The window is `starts_at <= now() + 24 h`, not `= 24 h`: a job that runs every
 -- ten minutes would otherwise have a ten-minute window in which to fire and
@@ -43,6 +45,7 @@ begin
      and e.cancelled_at is null
      and e.starts_at > now()
      and e.starts_at <= now() + interval '24 hours'
+     and r.hold_expires_at is null
   on conflict (event_id, user_id) where kind = 'event_reminder' do nothing;
 
   get diagnostics written = row_count;

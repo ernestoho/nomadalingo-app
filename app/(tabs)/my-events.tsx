@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
-import { CalendarDays, CalendarPlus, MapPin, X, type LucideIcon } from 'lucide-react-native';
+import { CalendarDays, CalendarPlus, Check, MapPin, X, type LucideIcon } from 'lucide-react-native';
 import { Button } from 'heroui-native';
 
 import { AppScreen } from '@/components/AppScreen';
@@ -11,7 +11,7 @@ import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
 import { useMeetupActions, useMyEvents, type MyEvent } from '@/lib/data/meetups';
 import { useI18n } from '@/lib/i18n';
-import { calendarUrl, mapsUrl } from '@/lib/time';
+import { calendarUrl, eventDateTime, mapsUrl } from '@/lib/time';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 
 type Segment = 'upcoming' | 'waitlisted' | 'past';
@@ -22,15 +22,19 @@ export default function MyEventsScreen() {
   const es = language === 'es';
   const [segment, setSegment] = useState<Segment>('upcoming');
   const query = useMyEvents(user?.id);
-  const { cancelRsvp, leaveWaitlist } = useMeetupActions();
+  const { cancelRsvp, leaveWaitlist, confirmSeat } = useMeetupActions();
   useRefreshOnFocus(query.refetch);
 
   const groups = useMemo(() => {
     const now = Date.now();
     const rows = query.data ?? [];
     return {
+      // A held seat belongs here: the member has it, and the one thing they must
+      // do is answer it before it goes.
       upcoming: rows.filter(
-        (row) => row.status === 'confirmed' && new Date(row.event.starts_at).getTime() >= now,
+        (row) =>
+          (row.status === 'confirmed' || row.status === 'held') &&
+          new Date(row.event.starts_at).getTime() >= now,
       ),
       waitlisted: rows.filter((row) => row.status === 'waitlisted'),
       past: rows.filter(
@@ -40,7 +44,7 @@ export default function MyEventsScreen() {
   }, [query.data]);
 
   const rows = groups[segment];
-  const busy = cancelRsvp.isPending || leaveWaitlist.isPending;
+  const busy = cancelRsvp.isPending || leaveWaitlist.isPending || confirmSeat.isPending;
   // Cancelling is destructive and one tap away: the seat goes back to the group
   // and rejoining can mean the waitlist queue. Ask first.
   const [pendingCancel, setPendingCancel] = useState<MyEvent | null>(null);
@@ -115,6 +119,7 @@ export default function MyEventsScreen() {
               language={language}
               busy={busy}
               onCancel={() => setPendingCancel(row)}
+              onConfirm={() => confirmSeat.mutate(row.event.id)}
             />
           ))}
         </View>
@@ -171,11 +176,13 @@ function MyEventRow({
   language,
   busy,
   onCancel,
+  onConfirm,
 }: {
   row: MyEvent;
   language: 'es' | 'en';
   busy: boolean;
   onCancel: () => void;
+  onConfirm: () => void;
 }) {
   const es = language === 'es';
   const event = row.event;
@@ -192,17 +199,31 @@ function MyEventRow({
             ? 'past'
             : row.status === 'waitlisted'
               ? 'waitlisted'
-              : 'confirmed'
+              : row.status === 'held'
+                ? 'held'
+                : 'confirmed'
         }
         detail={
           row.status === 'waitlisted' && row.position
             ? es
               ? `posición ${row.position}`
               : `position ${row.position}`
-            : undefined
+            : row.status === 'held' && row.holdExpiresAt
+              ? es
+                ? `hasta el ${eventDateTime(new Date(row.holdExpiresAt), language)}`
+                : `until ${eventDateTime(new Date(row.holdExpiresAt), language)}`
+              : undefined
         }
       />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        {row.status === 'held' ? (
+          <SmallAction
+            icon={Check}
+            label={es ? 'Confirmar lugar' : 'Confirm seat'}
+            disabled={busy}
+            onPress={onConfirm}
+          />
+        ) : null}
         <SmallAction
           icon={MapPin}
           label={es ? 'Cómo llegar' : 'Directions'}

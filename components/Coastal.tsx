@@ -11,6 +11,10 @@ export const UI = {
   muted: '#52697D',
   coralLight: '#FBE9E3',
   goldLight: '#F5EADB',
+  // A seat that needs an answer. Warm, but not the passive gold of the
+  // waitlist: this one is a deadline.
+  holdLight: '#FBEBD2',
+  holdInk: '#8A4B12',
   danger: '#B63132',
 } as const;
 /** The gutter every screen uses, so full-bleed rows can cancel it exactly. */

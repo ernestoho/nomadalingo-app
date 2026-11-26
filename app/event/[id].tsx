@@ -3,6 +3,7 @@ import { Linking, Pressable, Share, View } from 'react-native';
 import { FieldError } from 'heroui-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
+  AlarmClock,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -46,7 +47,7 @@ export default function EventDetailScreen() {
   const insets = useSafeAreaInsets();
   const eventQuery = useEvent(id);
   const seatQuery = useEventSeatState(id, user?.id);
-  const { claimSeat, cancelRsvp, leaveWaitlist } = useMeetupActions();
+  const { claimSeat, cancelRsvp, leaveWaitlist, confirmSeat } = useMeetupActions();
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -60,7 +61,8 @@ export default function EventDetailScreen() {
   const seat = seatQuery.data;
   const loading = eventQuery.isLoading || (Boolean(user) && seatQuery.isLoading);
   const error = eventQuery.error || seatQuery.error;
-  const pending = claimSeat.isPending || cancelRsvp.isPending || leaveWaitlist.isPending;
+  const pending =
+    claimSeat.isPending || cancelRsvp.isPending || leaveWaitlist.isPending || confirmSeat.isPending;
 
   const startsAt = event ? new Date(event.starts_at) : null;
   const isPast = startsAt ? startsAt.getTime() < Date.now() : false;
@@ -78,7 +80,9 @@ export default function EventDetailScreen() {
       router.push('/(auth)');
       return;
     }
-    if (seat?.status) {
+    // Answering a hold is not destructive — it is the point of the hold — so it
+    // acts immediately. Giving up a seat or leaving the queue asks first.
+    if (seat?.status === 'confirmed' || seat?.status === 'waitlisted') {
       setConfirmOpen(true);
       return;
     }
@@ -98,6 +102,13 @@ export default function EventDetailScreen() {
       } else if (seat?.status === 'waitlisted') {
         await leaveWaitlist.mutateAsync(id);
         setNotice(es ? 'Saliste de la lista de espera.' : 'You left the waitlist.');
+      } else if (seat?.status === 'held') {
+        await confirmSeat.mutateAsync(id);
+        setNotice(
+          es
+            ? 'Lugar confirmado. Te esperamos.'
+            : 'Seat confirmed. See you there.',
+        );
       } else {
         const status = await claimSeat.mutateAsync(id);
         setNotice(
@@ -246,6 +257,19 @@ export default function EventDetailScreen() {
                     {es
                       ? `En lista de espera${seat.position ? ` · posición ${seat.position}` : ''}`
                       : `On the waitlist${seat.position ? ` · position ${seat.position}` : ''}`}
+                  </Copy>
+                </View>
+              ) : seat?.status === 'held' ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <AlarmClock size={18} color={UI.holdLight} />
+                  <Copy light bold>
+                    {seat.holdExpiresAt
+                      ? es
+                        ? `Te guardamos el lugar hasta el ${eventDateTime(new Date(seat.holdExpiresAt), language)}`
+                        : `We are holding your seat until ${eventDateTime(new Date(seat.holdExpiresAt), language)}`
+                      : es
+                        ? 'Te guardamos el lugar'
+                        : 'We are holding your seat'}
                   </Copy>
                 </View>
               ) : null}
@@ -470,13 +494,15 @@ export default function EventDetailScreen() {
               />
             ) : (
               <Action
-                secondary={Boolean(seat?.status)}
+                secondary={seat?.status === 'confirmed' || seat?.status === 'waitlisted'}
                 icon={
                   seat?.status === 'confirmed'
                     ? X
                     : seat?.status === 'waitlisted'
                       ? X
-                      : CalendarDays
+                      : seat?.status === 'held'
+                        ? Check
+                        : CalendarDays
                 }
                 disabled={pending}
                 label={
@@ -492,7 +518,11 @@ export default function EventDetailScreen() {
                         ? es
                           ? 'Salir de la lista'
                           : 'Leave waitlist'
-                        : !user
+                        : seat?.status === 'held'
+                          ? es
+                            ? 'Confirmar mi lugar'
+                            : 'Confirm my seat'
+                          : !user
                           ? es
                             ? 'Inicia sesión para reservar'
                             : 'Sign in to RSVP'

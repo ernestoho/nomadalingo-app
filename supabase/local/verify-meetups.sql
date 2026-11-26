@@ -1143,4 +1143,251 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------------------
+-- The waitlist hold window
+--
+-- A promotion is not a confirmation. The seat is held, the member is asked, and
+-- if no answer comes a sweep frees the seat and gives it to the next person.
+-- What must hold: the hold is created and announced with its deadline, a held
+-- seat still occupies capacity, only the holder can answer it, expiry does not
+-- put them back in the queue, and a promotion too close to the start is given
+-- outright instead of held.
+-- ---------------------------------------------------------------------------
+
+-- A member cannot run the sweep: it moves seats, so it is service_role only.
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+select set_config('role', 'authenticated', false);
+do $$
+begin
+  begin
+    perform public.expire_waitlist_holds();
+    raise exception 'FAIL: a member was allowed to run the hold sweep';
+  exception
+    when insufficient_privilege then null;
+  end;
+end
+$$;
+reset role;
+
+do $$
+declare
+  hold_event uuid := 'dddddddd-0000-4000-8000-000000000001';
+  near_event uuid := 'dddddddd-0000-4000-8000-000000000002';
+  rem_event uuid := 'dddddddd-0000-4000-8000-000000000003';
+  ana uuid := '55555555-5555-5555-5555-555555555555';
+  bruno uuid := '66666666-6666-6666-6666-666666666666';
+  carla uuid := '77777777-7777-7777-7777-777777777777';
+  diego uuid := '88888888-8888-8888-8888-888888888888';
+  deadline timestamptz;
+  definitive jsonb;
+  swept integer;
+begin
+  insert into public.events (id, title_es, title_en, starts_at, ends_at, capacity, published, created_by)
+  values
+    (hold_event, 'Con espera', 'With a hold', now() + interval '5 days', now() + interval '5 days 2 hours', 1, true, '22222222-2222-2222-2222-222222222222'),
+    (near_event, 'Cerca del inicio', 'About to start', now() + interval '1 hour', now() + interval '3 hours', 1, true, '22222222-2222-2222-2222-222222222222'),
+    (rem_event, 'Recordatorio', 'Reminder', now() + interval '12 hours', now() + interval '14 hours', 3, true, '22222222-2222-2222-2222-222222222222')
+  on conflict (id) do nothing;
+
+  -- Ana holds the only seat on the hold event; Carla and Diego queue behind her.
+  insert into public.event_rsvps (event_id, user_id) values (hold_event, ana);
+  insert into public.event_waitlist (event_id, user_id) values (hold_event, carla), (hold_event, diego);
+end
+$$;
+
+-- Ana gives up the seat: Carla is promoted with a hold, not a confirmation.
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
+select public.cancel_event_rsvp('dddddddd-0000-4000-8000-000000000001');
+
+do $$
+declare
+  carla uuid := '77777777-7777-7777-7777-777777777777';
+  diego uuid := '88888888-8888-8888-8888-888888888888';
+  hold_event uuid := 'dddddddd-0000-4000-8000-000000000001';
+  deadline timestamptz;
+  promo_payload jsonb;
+begin
+  select hold_expires_at into deadline
+    from public.event_rsvps
+   where event_id = hold_event and user_id = carla;
+
+  if deadline is null then
+    raise exception 'FAIL: a promotion 5 days out must come with a hold, not a confirmed seat';
+  end if;
+
+  if deadline < now() + interval '11 hours' or deadline > now() + interval '13 hours' then
+    raise exception 'FAIL: the hold should be the 12 hour window (got %)', deadline;
+  end if;
+
+  select payload into promo_payload
+    from public.notification_outbox
+   where event_id = hold_event and user_id = carla and kind = 'waitlist_promoted';
+
+  if promo_payload is null then
+    raise exception 'FAIL: the promotion must be announced';
+  end if;
+  if promo_payload->>'definitive' <> 'false' then
+    raise exception 'FAIL: a held promotion must say it is not definitive (payload %)', promo_payload;
+  end if;
+
+  -- The held seat occupies capacity, so the next in line waits.
+  if exists (select 1 from public.event_rsvps where event_id = hold_event and user_id = diego) then
+    raise exception 'FAIL: a held seat must count against capacity';
+  end if;
+  if (select rsvp_count from public.events where id = hold_event) <> 1 then
+    raise exception 'FAIL: rsvp_count must count the held seat';
+  end if;
+end
+$$;
+
+-- Only the holder can answer a hold.
+select set_config('request.jwt.claims', '{"sub":"88888888-8888-8888-8888-888888888888","role":"authenticated"}', false);
+do $$
+begin
+  begin
+    perform public.confirm_event_seat('dddddddd-0000-4000-8000-000000000001');
+    raise exception 'FAIL: a member confirmed a seat they were not holding';
+  exception
+    when sqlstate '22023' then null;
+  end;
+end
+$$;
+
+-- Carla answers it: the hold becomes an ordinary confirmed seat.
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+do $$
+begin
+  perform public.confirm_event_seat('dddddddd-0000-4000-8000-000000000001');
+
+  if exists (
+    select 1 from public.event_rsvps
+     where event_id = 'dddddddd-0000-4000-8000-000000000001'
+       and user_id = '77777777-7777-7777-7777-777777777777'
+       and hold_expires_at is not null
+  ) then
+    raise exception 'FAIL: confirming must clear the hold';
+  end if;
+
+  begin
+    perform public.confirm_event_seat('dddddddd-0000-4000-8000-000000000001');
+    raise exception 'FAIL: confirming twice must be refused, not silently accepted';
+  exception
+    when sqlstate '22023' then null;
+  end;
+end
+$$;
+
+-- Now let a hold run out: the sweep frees the seat, tells the member, and hands
+-- it to the next person — without putting the member back in the queue.
+do $$
+declare
+  carla uuid := '77777777-7777-7777-7777-777777777777';
+  diego uuid := '88888888-8888-8888-8888-888888888888';
+  hold_event uuid := 'dddddddd-0000-4000-8000-000000000001';
+  swept integer;
+begin
+  update public.event_rsvps
+     set hold_expires_at = now() - interval '1 minute'
+   where event_id = hold_event and user_id = carla;
+
+  if public.expire_waitlist_holds() <> 1 then
+    raise exception 'FAIL: the sweep must report exactly one expired hold';
+  end if;
+
+  if exists (select 1 from public.event_rsvps where event_id = hold_event and user_id = carla) then
+    raise exception 'FAIL: an expired hold must lose the seat';
+  end if;
+
+  if exists (select 1 from public.event_waitlist where event_id = hold_event and user_id = carla) then
+    raise exception 'FAIL: an expired hold must not silently requeue the member';
+  end if;
+
+  if not exists (
+    select 1 from public.notification_outbox
+     where event_id = hold_event and user_id = carla and kind = 'waitlist_expired'
+  ) then
+    raise exception 'FAIL: an expired hold must be announced';
+  end if;
+
+  -- The seat went to the next person in line, held the same way.
+  if not exists (
+    select 1 from public.event_rsvps
+     where event_id = hold_event and user_id = diego and hold_expires_at is not null
+  ) then
+    raise exception 'FAIL: the freed seat must be offered to the next person with a hold';
+  end if;
+
+  if (select rsvp_count from public.events where id = hold_event) <> 1 then
+    raise exception 'FAIL: rsvp_count drifted after the sweep';
+  end if;
+
+  -- A second sweep has nothing left to do.
+  swept := public.expire_waitlist_holds();
+  if swept <> 0 then
+    raise exception 'FAIL: a second sweep expired % holds', swept;
+  end if;
+end
+$$;
+
+-- A promotion inside two hours of the start carries no hold: there is no time
+-- for a second round, so the seat is given outright.
+do $$
+declare
+  near_event uuid := 'dddddddd-0000-4000-8000-000000000002';
+  ana uuid := '55555555-5555-5555-5555-555555555555';
+  carla uuid := '77777777-7777-7777-7777-777777777777';
+  bruno uuid := '66666666-6666-6666-6666-666666666666';
+  promo_payload jsonb;
+begin
+  -- A free seat an hour before the start: the queue moves, but there is no time
+  -- for a second round, so the seat is given outright.
+  insert into public.event_waitlist (event_id, user_id) values (near_event, carla);
+
+  perform public.promote_waitlist(near_event);
+
+  if exists (
+    select 1 from public.event_rsvps
+     where event_id = near_event and user_id = carla and hold_expires_at is not null
+  ) then
+    raise exception 'FAIL: a promotion an hour before the meetup must not be held';
+  end if;
+
+  select payload into promo_payload
+    from public.notification_outbox
+   where event_id = near_event and user_id = carla and kind = 'waitlist_promoted';
+  if promo_payload->>'definitive' is distinct from 'true' then
+    raise exception 'FAIL: a near-event promotion must be announced as definitive (payload %)', promo_payload;
+  end if;
+end
+$$;
+
+-- A held seat is not a confirmation, so it does not earn a 24 hour reminder.
+do $$
+declare
+  rem_event uuid := 'dddddddd-0000-4000-8000-000000000003';
+  ana uuid := '55555555-5555-5555-5555-555555555555';
+  bruno uuid := '66666666-6666-6666-6666-666666666666';
+begin
+  insert into public.event_rsvps (event_id, user_id, hold_expires_at)
+  values (rem_event, ana, now() + interval '6 hours'),
+         (rem_event, bruno, null);
+
+  perform public.enqueue_due_reminders();
+
+  if exists (
+    select 1 from public.notification_outbox
+     where event_id = rem_event and user_id = ana and kind = 'event_reminder'
+  ) then
+    raise exception 'FAIL: a held seat must not be reminded as though it were confirmed';
+  end if;
+
+  if not exists (
+    select 1 from public.notification_outbox
+     where event_id = rem_event and user_id = bruno and kind = 'event_reminder'
+  ) then
+    raise exception 'FAIL: a confirmed seat in the window must still be reminded';
+  end if;
+end
+$$;
+
 select 'verify-meetups: all assertions passed' as result;

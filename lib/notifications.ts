@@ -56,6 +56,8 @@ export type DispatchRow = {
   rsvp_count: number | null;
   waitlist_position: number | null;
   created_at: string;
+  /** Non-null while the seat is held after a promotion and not yet confirmed. */
+  hold_expires_at: string | null;
 };
 
 export type RenderedMessage = {
@@ -74,6 +76,7 @@ export type SkipReason =
   | 'no_event'
   | 'event_cancelled'
   | 'event_past'
+  | 'seat_settled'
   | 'missing_copy'
   | 'unknown_kind';
 
@@ -83,6 +86,11 @@ function pick(payload: Json, key: string): string {
   if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return '';
   const value = (payload as Record<string, Json | undefined>)[key];
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function flag(payload: Json, key: string): boolean {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return false;
+  return (payload as Record<string, Json | undefined>)[key] === true;
 }
 
 function isLanguage(value: string): value is 'es' | 'en' {
@@ -140,6 +148,22 @@ export function renderNotification(row: DispatchRow): RenderOutcome {
       reason: 'event_past',
       detail: 'the meetup is already over',
     };
+  }
+
+  // A promotion email says "we are holding this seat for you". If the member has
+  // already confirmed it, or the hold ran out while the row waited in a retry
+  // queue, that sentence is no longer true — and the sweep sends its own
+  // `waitlist_expired` note. `definitive` marks the promotion that carried no
+  // hold because the meetup was too close for one.
+  const holdUntil = row.hold_expires_at ? new Date(row.hold_expires_at).getTime() : null;
+  if (row.kind === 'waitlist_promoted' && !flag(row.payload, 'definitive')) {
+    if (holdUntil === null || !Number.isFinite(holdUntil) || holdUntil <= Date.now()) {
+      return {
+        deliver: false,
+        reason: 'seat_settled',
+        detail: 'the seat is no longer waiting on an answer',
+      };
+    }
   }
 
   const title = (es ? row.event_title_es : row.event_title_en) ?? '';
@@ -229,21 +253,65 @@ export function renderNotification(row: DispatchRow): RenderOutcome {
       );
     }
 
-    case 'waitlist_promoted':
+    case 'waitlist_promoted': {
+      // Two different promises. When there was time for an answer the seat is
+      // held and says until when; when the meetup was too close it is simply
+      // theirs, and saying "confirm" would invent a step that does not exist.
+      const definitive = flag(row.payload, 'definitive');
+      const confirmBy =
+        holdUntil === null
+          ? ''
+          : eventDateTime(new Date(holdUntil), lang) +
+            (es ? ' · hora de Punta Cana' : ' · Punta Cana time');
+
       return finish(
         es ? `Se liberó un lugar: ${title}` : `A seat opened up: ${title}`,
         block([
           greeting,
           '',
-          es
-            ? 'Alguien canceló y el lugar es tuyo: tu reserva quedó confirmada.'
-            : 'Someone cancelled and the seat is yours: your reservation is confirmed.',
+          definitive
+            ? es
+              ? 'Alguien canceló y el lugar es tuyo: tu reserva quedó confirmada.'
+              : 'Someone cancelled and the seat is yours: your reservation is confirmed.'
+            : es
+              ? `Alguien canceló y te guardamos el lugar hasta el ${confirmBy}.`
+              : `Someone cancelled and we are holding the seat for you until ${confirmBy}.`,
+          ...(definitive
+            ? []
+            : [
+                '',
+                es
+                  ? 'Confírmalo desde Mis encuentros. Si no lo confirmas, el lugar pasa a la siguiente persona de la lista.'
+                  : 'Confirm it from My events. If you do not, the seat goes to the next person on the list.',
+              ]),
           '',
           details,
           '',
           es
             ? 'Si no puedes venir, cancela desde Mis encuentros para que siga la lista.'
             : 'If you cannot come, cancel from My events so the next person on the list gets it.',
+        ]) + footer,
+      );
+    }
+
+    case 'waitlist_expired':
+      // Never accusatory: the member did not do anything wrong, they just did
+      // not answer in time. Say what happened, that the seat went to someone
+      // else, and that rejoining is still open.
+      return finish(
+        es ? `Se venció tu lugar: ${title}` : `Your held seat expired: ${title}`,
+        block([
+          greeting,
+          '',
+          es
+            ? `Guardamos un lugar para ti en ${title}, pero el plazo para confirmarlo terminó y pasó a la siguiente persona de la lista.`
+            : `We held a seat for you at ${title}, but the window to confirm it closed and it went to the next person on the list.`,
+          '',
+          details,
+          '',
+          es
+            ? 'Si todavía quieres ir, abre el encuentro y vuelve a entrar a la lista de espera.'
+            : 'If you still want to come, open the meetup and join the waitlist again.',
         ]) + footer,
       );
 
@@ -351,9 +419,8 @@ export function renderNotification(row: DispatchRow): RenderOutcome {
     }
 
     default:
-      // `waitlist_expired` and `introduction` have no copy yet because nothing
-      // enqueues them. If one arrives, skip it visibly instead of inventing a
-      // message.
+      // `introduction` has no copy yet because nothing enqueues it. If one
+      // arrives, skip it visibly instead of inventing a message.
       return { deliver: false, reason: 'unknown_kind', detail: `no copy for ${row.kind}` };
   }
 }

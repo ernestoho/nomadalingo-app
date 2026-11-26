@@ -201,6 +201,10 @@ export function meetupErrorLabel(token: string, language: AppLanguage) {
         : 'The meetup is full. Join the waitlist.';
     case 'event_not_found':
       return es ? 'Este encuentro ya no está disponible.' : 'This meetup is no longer available.';
+    case 'no_seat_held':
+      return es
+        ? 'Ese lugar ya no está esperando tu respuesta. Revisa Mis encuentros.'
+        : 'That seat is no longer waiting on your answer. Check My events.';
     case 'not_authenticated':
       return es ? 'Inicia sesión para continuar.' : 'Sign in to continue.';
     case 'not_an_attendee':

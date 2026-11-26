@@ -12,11 +12,18 @@
  * takes no lease and writes nothing, so it is safe to run in production at any
  * time.
  *
- * A real run first calls `enqueue_due_reminders()`, which writes the 24-hour
- * reminders for meetups that have come within a day. That is a write, so it
- * happens in `--once` only: preview shows the queue as it stands. `--no-reminders`
- * skips the step, for the window between deploying this script and applying the
- * reminder migration.
+ * A real run first does two writes that only it can do:
+ *
+ *   expire_waitlist_holds()   frees seats whose waitlist hold ran out, tells the
+ *                             member, and promotes the next person. This is why
+ *                             the worker exists as a clock, not just a mailer.
+ *   enqueue_due_reminders()   writes the 24-hour reminders for meetups that have
+ *                             come within a day.
+ *
+ * Both happen in `--once` only: preview shows the queue as it stands and must
+ * stay safe to run against production at any time. `--no-reminders` and
+ * `--no-holds` skip a step individually, for the window between deploying this
+ * script and applying its migration.
  *
  * All the state machine lives in SQL (`claim_notifications`,
  * `finish_notification`): this script claims a batch, renders it with the same
@@ -161,6 +168,28 @@ async function enqueueDueReminders() {
   }
 }
 
+/**
+ * Frees the seats whose hold has run out. This mutates the roster, so it is the
+ * one call here that can look like "the worker took my seat away" — which is
+ * exactly what it is, and why the member is emailed separately.
+ */
+async function expireWaitlistHolds() {
+  try {
+    const freed = await rpc('expire_waitlist_holds', {});
+    return typeof freed === 'number' ? freed : 0;
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (message.includes('404')) {
+      throw new Error(
+        'expire_waitlist_holds is missing from this project. Apply ' +
+          'supabase/migrations/20261124000300_waitlist_hold.sql, or pass --no-holds.',
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
 async function runPreview() {
   const rows = await rpc('preview_notifications', { batch_size: batch });
   if (!rows.length) {
@@ -185,6 +214,17 @@ async function runPreview() {
 
 async function runOnce(transport) {
   console.log(`Draining with the ${transport.name} transport as ${worker}\n`);
+
+  // Holds first: expiring one frees a seat and promotes the next person, and
+  // that promotion should be in the same batch this run drains.
+  if (!args.has('--no-holds')) {
+    const freed = await expireWaitlistHolds();
+    if (freed > 0) {
+      console.log(
+        `Released ${freed} expired hold${freed === 1 ? '' : 's'} and refilled from the waitlist.\n`,
+      );
+    }
+  }
 
   if (!args.has('--no-reminders')) {
     const queued = await enqueueDueReminders();
