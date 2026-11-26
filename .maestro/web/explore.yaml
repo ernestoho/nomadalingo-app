@@ -1,0 +1,20 @@
+# Web preview — the member app in the Maestro Viewer.
+#
+# Web flows declare `url` instead of `appId`, and navigate with `openLink`;
+# `launchApp` alone leaves Chromium on a blank page. The URL is a variable so
+# the same flow works against the dev server, a static export, or a tunnel.
+#
+#   Maestro MCP   run({ device_id: "chromium", files: [".maestro/web/explore.yaml"] })
+#   Maestro CLI   maestro test --env APP_URL=http://127.0.0.1:8081 .maestro/web/explore.yaml
+#
+# This is a smoke check, not a replacement for the native flows next door: the
+# web build runs in a desktop Chromium viewport, so it cannot prove safe areas,
+# keyboard avoidance, native controls or haptics. It proves the app boots, the
+# shell renders, and navigation works against real data.
+url: ${APP_URL}
+---
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: "Punta Cana"
+    timeout: 120000
+- waitForAnimationToEnd

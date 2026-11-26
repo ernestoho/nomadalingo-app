@@ -46,6 +46,7 @@ change monthly.
 | Anything App Store Connect | `docs/app-store-submission.md` |
 | Anything Google Play | `docs/google-play-submission.md` |
 | A QA pass or "is it ready?" | `docs/quality-assurance-checklist.md` |
+| Previewing or driving the app (Maestro, Viewer, UI flows) | `docs/maestro-preview.md` |
 | Preparing a release or submission | `docs/app-store-submission.md` + requirements refresh |
 | A rejection or review question | `docs/app-launch-playbook.md` phase 11 |
 | Why a decision was made | `docs/lessons-learned.md` |
