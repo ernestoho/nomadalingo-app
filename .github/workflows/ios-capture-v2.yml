@@ -1,0 +1,285 @@
+name: iOS capture v2
+
+# Cloud-Mac capture pipeline for the 2.0 meetups app. Boots an iOS simulator on
+# a GitHub-hosted macOS runner, installs an EAS *simulator* build (no Apple
+# credentials, no signing, no local Xcode), signs in as a throwaway demo account,
+# drives the app with Maestro and captures App Store screenshots with simctl.
+#
+# This is the 1.0 pipeline (`.github/workflows/ios-screenshots.yml`, which
+# produced the set Apple approved) ported to v2's screens and copy. It is kept as
+# a separate file rather than edited in place so the 1.0 recipe stays readable
+# as the reference it is.
+#
+# It also records the screen, because a still frame is a poor way to preview a
+# build before it is pushed to EAS.
+#
+# Prerequisites, in order — see store-assets/README.md:
+#   1. `screenshot-login-temp` deployed (it answers 410 Gone between cycles).
+#   2. Demo account seeded and onboarded, with RSVPs/waitlist/messages.
+#   3. A fresh EAS simulator build URL.
+#   4. After the cycle: delete the demo accounts, re-disable the helper.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_url:
+        description: Signed URL of the EAS simulator .tar.gz artifact
+        required: true
+      email:
+        description: Demo account to sign in as
+        required: true
+        default: demo2@nomadalingo.invalid
+      event_id:
+        description: Event UUID to deep-link for the detail screenshot
+        required: true
+      public_slug:
+        description: Public slug to deep-link for the share-page screenshot
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_URL: https://ccbxqpsxfgqqrwpkofba.supabase.co
+  # Publishable key: already embedded in the shipped app bundle and web build.
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_qts6tQjEx7zkz0ItPdE1sg_tu97ayJ9
+  BUNDLE_ID: com.ernestoho.nomadalingo
+
+jobs:
+  capture:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download and unpack simulator build
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          curl -fsSL -o build/app.tar.gz "${{ inputs.build_url }}"
+          tar -xzf build/app.tar.gz -C build
+          APP=$(find build -maxdepth 1 -name "*.app" -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "No .app bundle found in artifact"
+            ls -la build
+            exit 1
+          fi
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+          echo "Found bundle: $APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+
+      - name: Boot a 6.9-inch simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          # 6.9" is the class App Store Connect requires for an iPhone-only app:
+          # 1320x2868. The runner image gains device types over time, so prefer
+          # the newest Pro Max it actually has rather than pinning one name.
+          # `grep -F` on purpose: macOS ships BSD grep, where `\s` is not a
+          # character class, so a regex here silently matches nothing.
+          pick() {
+            xcrun simctl list devices available \
+              | grep -F "$1 (" | head -1 \
+              | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/'
+          }
+          UDID=""
+          for name in "iPhone 17 Pro Max" "iPhone 16 Pro Max" "iPhone 15 Pro Max"; do
+            UDID=$(pick "$name" || true)
+            if [ -n "$UDID" ]; then echo "Using simulator: $name"; break; fi
+          done
+          if [ -z "$UDID" ]; then
+            echo "No 6.9-inch iPhone simulator available"
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Network probe
+        continue-on-error: true
+        run: |
+          set -x
+          curl -sS -o /dev/null -w "host_tcp=%{http_code} time=%{time_total}\n" \
+            "$SUPABASE_URL/rest/v1/" || echo "host request failed"
+
+      - name: Install and first launch
+        run: |
+          set -euo pipefail
+          xcrun simctl install "${{ steps.sim.outputs.udid }}" "$APP_PATH"
+          xcrun simctl launch "${{ steps.sim.outputs.udid }}" "$BUNDLE_ID"
+          sleep 6
+
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          java -version
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Sign in with Maestro
+        run: |
+          set -euo pipefail
+          DEEP_LINK="nomadalingo://verify?email=${{ inputs.email }}"
+          OTP=""
+
+          mint_code () {
+            local response
+            response=$(curl -fsS "$SUPABASE_URL/functions/v1/screenshot-login-temp?email=${{ inputs.email }}" \
+              -H "apikey: $SUPABASE_PUBLISHABLE_KEY")
+            OTP=$(printf '%s' "$response" | node -e '
+              let raw = "";
+              process.stdin.on("data", (chunk) => { raw += chunk; });
+              process.stdin.on("end", () => {
+                let parsed;
+                try { parsed = JSON.parse(raw); } catch (err) {
+                  console.error("Unparseable response:", raw);
+                  process.exit(1);
+                }
+                if (!parsed.otp) {
+                  console.error("No OTP in response:", JSON.stringify(parsed));
+                  process.exit(1);
+                }
+                process.stdout.write(String(parsed.otp));
+              });
+            ')
+            echo "::add-mask::$OTP"
+            echo "Minted a code of length ${#OTP}"
+          }
+
+          # The simulator's networking drops the verify request now and then
+          # ("Network request failed") even though the host reaches Supabase
+          # fine. Each attempt mints a *fresh* code because a successful verify
+          # consumes the previous one.
+          for attempt in 1 2 3; do
+            echo "::group::Login attempt $attempt"
+            mint_code
+            if maestro test \
+                -e DEEP_LINK="$DEEP_LINK" \
+                -e OTP="$OTP" \
+                .maestro/v2/capture/login.yaml; then
+              echo "::endgroup::"
+              echo "Signed in on attempt $attempt"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "Attempt $attempt failed; retrying"
+            sleep 5
+          done
+          echo "All login attempts failed" >&2
+          exit 1
+
+      - name: Start screen recording
+        run: |
+          set -euo pipefail
+          UDID="${{ steps.sim.outputs.udid }}"
+          # simctl finalises the file on SIGINT, so keep the pid and interrupt it
+          # rather than killing it. A still frame cannot show a held seat
+          # expiring or a waitlist promotion; a recording can.
+          nohup xcrun simctl io "$UDID" recordVideo --codec=h264 --force preview.mp4 \
+            > /tmp/record.log 2>&1 &
+          echo "REC_PID=$!" >> "$GITHUB_ENV"
+          sleep 3
+          cat /tmp/record.log || true
+
+      - name: Capture screenshots
+        run: |
+          set -euo pipefail
+          UDID="${{ steps.sim.outputs.udid }}"
+          mkdir -p shots
+
+          snap () {
+            sleep 2
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+          }
+          # Maestro's own takeScreenshot double-draws text on this stack, so the
+          # pixels come from simctl and Maestro only drives navigation.
+          play () {
+            if ! maestro test ".maestro/v2/capture/$1.yaml"; then
+              echo "::warning::.maestro/v2/capture/$1.yaml failed — the matching screenshot is not trustworthy"
+            fi
+          }
+
+          # Explore first: it is what a new member lands on and the strongest
+          # value proposition.
+          play explore
+          snap 01-explorar
+
+          play my-events
+          snap 02-mis-eventos
+
+          play my-events-waitlist
+          snap 03-espera
+
+          play messages
+          snap 04-mensajes
+
+          play profile
+          snap 05-perfil
+
+          # Detail screens are deep-linked; see the flows for why.
+          if ! maestro test \
+              -e EVENT_LINK="nomadalingo://event/${{ inputs.event_id }}" \
+              .maestro/v2/capture/event.yaml; then
+            echo "::warning::event detail capture failed"
+          fi
+          snap 06-evento
+
+          if ! maestro test \
+              -e PUBLIC_SLUG="${{ inputs.public_slug }}" \
+              .maestro/v2/capture/public.yaml; then
+            echo "::warning::public page capture failed"
+          fi
+          snap 07-publico
+
+          # Welcome last: clearing state signs the demo account out.
+          play welcome
+          snap 08-bienvenida
+
+          ls -la shots
+          for f in shots/*.png; do
+            printf '%-24s ' "$(basename "$f")"
+            sips -g pixelWidth -g pixelHeight "$f" | tail -2 | tr -d '\n' | sed 's/  */ /g'
+            echo
+          done
+
+      - name: Stop screen recording
+        if: always()
+        run: |
+          if [ -n "${REC_PID:-}" ]; then
+            kill -INT "$REC_PID" || true
+            # Give simctl a moment to write the moov atom before uploading.
+            for _ in 1 2 3 4 5 6 7 8 9 10; do
+              if [ -s preview.mp4 ]; then break; fi
+              sleep 2
+            done
+          fi
+          ls -lh preview.mp4 || echo "no recording produced"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-screenshots-v2
+          path: shots
+          if-no-files-found: warn
+
+      - name: Upload screen recording
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-preview-video
+          path: preview.mp4
+          if-no-files-found: warn
+
+      - name: Upload failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-diagnostics-v2
+          path: |
+            shots
+            preview.mp4
+            ~/.maestro/tests
+          if-no-files-found: warn

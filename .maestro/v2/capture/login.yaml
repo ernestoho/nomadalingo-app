@@ -1,0 +1,37 @@
+# v2 capture — sign in as the throwaway demo account.
+#
+# The same mechanism that captured the 1.0 set: deep-link straight to the verify
+# screen so no email is sent, and let the workflow supply a code minted by the
+# `screenshot-login-temp` Edge Function.
+#
+# Deliberately bypasses "Recibir código": calling signInWithOtp would mint a
+# *new* code and invalidate the one the workflow already fetched.
+appId: com.ernestoho.nomadalingo
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- openLink: "${DEEP_LINK}"
+# iOS shows a system "Open in …?" confirmation for custom schemes; the app only
+# launches once it is accepted. The prompt follows the device locale.
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Abrir"
+    optional: true
+- extendedWaitUntil:
+    visible: "Código de acceso"
+    timeout: 25000
+- tapOn: "000000"
+- inputText: "${OTP}"
+# No hideKeyboard: unreliable on the simulator. AppScreen uses a
+# KeyboardAvoidingView, so "Continuar" is lifted above the software keyboard.
+- tapOn: "Continuar"
+# The guard redirects an onboarded profile to Explore, so that heading is the
+# real proof of a completed sign-in. The timeout is generous because the first
+# verify request sometimes dies in transit and the app retries.
+- extendedWaitUntil:
+    visible: "Punta Cana"
+    timeout: 120000
+- waitForAnimationToEnd

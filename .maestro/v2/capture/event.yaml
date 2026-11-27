@@ -1,0 +1,25 @@
+# v2 capture — event detail.
+#
+# Reached by deep link rather than by tapping the card on Explore. EventCard is
+# a single flattened accessibility element (`"<title>, <area>"`), and the 1.0
+# capture notes record that tapping it by label found the element but did not
+# register the press — so a point tap was used, which is fragile. The route
+# `/event/[id]` exists, so a deep link is deterministic and survives layout
+# changes.
+#
+# `EVENT_LINK` is passed by the workflow as `nomadalingo://event/<uuid>`.
+appId: com.ernestoho.nomadalingo
+---
+- openLink: "${EVENT_LINK}"
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Abrir"
+    optional: true
+# "Cuándo" is an unconditional section on the detail screen, so it proves the
+# event loaded rather than the previous screen lingering.
+- extendedWaitUntil:
+    visible: "Cuándo"
+    timeout: 30000
+- waitForAnimationToEnd

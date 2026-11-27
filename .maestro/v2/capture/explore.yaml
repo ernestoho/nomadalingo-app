@@ -1,0 +1,13 @@
+# v2 capture — the Explore screen, freshly loaded.
+#
+# Runs right after `login.yaml`, which already lands here, so it does not
+# navigate; it only proves the screen finished loading before the screenshot is
+# taken. "Practicas" is a filter-row label that exists on Explore and nowhere
+# else, so it distinguishes a loaded list from a spinner.
+appId: com.ernestoho.nomadalingo
+---
+- extendedWaitUntil:
+    visible: "Punta Cana"
+    timeout: 30000
+- assertVisible: "Practicas"
+- waitForAnimationToEnd

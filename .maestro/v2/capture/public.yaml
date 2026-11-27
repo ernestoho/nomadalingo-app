@@ -1,0 +1,19 @@
+# v2 capture — the public share page.
+#
+# The screenshot that says "a link is enough": this page renders for someone who
+# has never opened the app. Captured while signed in here, because the point of
+# the image is the page, not the session — `.maestro/v2/public-event.yaml` is the
+# flow that proves it works signed out.
+appId: com.ernestoho.nomadalingo
+---
+- openLink: "nomadalingo://e/${PUBLIC_SLUG}"
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Abrir"
+    optional: true
+- extendedWaitUntil:
+    visible: "Cuándo"
+    timeout: 30000
+- waitForAnimationToEnd

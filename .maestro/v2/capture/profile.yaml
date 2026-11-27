@@ -1,0 +1,8 @@
+# v2 capture — Profile.
+appId: com.ernestoho.nomadalingo
+---
+- tapOn: "Perfil, tab, 4 of 4"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Tu perfil"
+    timeout: 20000

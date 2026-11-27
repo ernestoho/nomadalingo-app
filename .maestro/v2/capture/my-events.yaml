@@ -1,0 +1,15 @@
+# v2 capture — My Events, upcoming.
+#
+# iOS reports tab items with their full accessibility label, e.g.
+# "Mis eventos, tab, 2 of 4" — four tabs in v2 (Explore, My events, Messages,
+# Profile), which is why these labels differ from the 1.0 set's "… of 5".
+#
+# Spanish is correct here: `clearState` wipes AsyncStorage, where the interface
+# language lives, and the default is `es`.
+appId: com.ernestoho.nomadalingo
+---
+- tapOn: "Mis eventos, tab, 2 of 4"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Próximos"
+    timeout: 20000

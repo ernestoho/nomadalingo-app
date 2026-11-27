@@ -1,0 +1,13 @@
+# v2 capture — the welcome screen.
+#
+# Run last: clearing state and the keychain signs the demo account out, which
+# every other capture depends on staying signed in.
+appId: com.ernestoho.nomadalingo
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Cualquier idioma"
+    timeout: 30000
+- waitForAnimationToEnd

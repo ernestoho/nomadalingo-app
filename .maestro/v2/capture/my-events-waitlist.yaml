@@ -1,0 +1,18 @@
+# v2 capture — My Events, waitlist segment.
+#
+# This is the screen that carries the waitlist promise: a seat is only yours
+# while the hold lasts, and the row says so. It is worth a screenshot because it
+# is the part of the product a generic "meetups app" does not have.
+#
+# Requires the demo account to be on the waitlist of a full event; if it is not,
+# the segment renders its empty state, which is honest but not what we want to
+# ship as a screenshot.
+appId: com.ernestoho.nomadalingo
+---
+- tapOn: "Mis eventos, tab, 2 of 4"
+- waitForAnimationToEnd
+- tapOn: "En espera"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "En espera"
+    timeout: 20000

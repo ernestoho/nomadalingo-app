@@ -1,0 +1,12 @@
+# v2 capture — Messages.
+#
+# "conversaciones" is in the screen heading ("Buenas conversaciones"), so it is
+# present whether or not the account has any threads — a spinner would not match
+# it. Seeded threads are still needed for the screenshot to be worth shipping.
+appId: com.ernestoho.nomadalingo
+---
+- tapOn: "Mensajes, tab, 3 of 4"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "conversaciones"
+    timeout: 20000

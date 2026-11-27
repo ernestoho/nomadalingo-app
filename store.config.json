@@ -25,17 +25,16 @@
     "info": {
       "en-US": {
         "title": "NómadaLingo",
-        "subtitle": "Meet nomads. Learn languages.",
-        "promoText": "Meet nomads, join local events and practise languages together.",
-        "description": "Meet people, practise languages, and find your community — wherever you land.\n\nNómadaLingo is a social app for digital nomads, travellers and language learners who want real connections instead of another endless feed.\n\nDISCOVER EVENTS\nBrowse meetups, language exchanges, coworking sessions and local activities happening around you. See the details, RSVP in one tap, and know who else is going.\n\nMEET PEOPLE\nExplore profiles of nomads nearby. See the languages each person speaks and the ones they are learning, along with their level and a short introduction.\n\nCHAT SAFELY\nConversations start with a message request and only open when both people accept. You can decline, cancel or report at any time, and block anyone instantly.\n\nBUILT FOR SAFETY\nReport profiles and messages, block users, and delete your account whenever you want. Your email is never shown on your public profile.\n\nAVAILABLE IN SPANISH AND ENGLISH\nSwitch language at any time from the welcome screen or your profile.\n\nWhether you are in Mexico City, Lisbon or Bangkok, NómadaLingo helps you find your people and pick up the local language along the way.",
+        "subtitle": "Meetups for nomads nearby",
+        "promoText": "Find this week's meetups, save your seat, and meet people in your own language.",
+        "description": "Find your people this week — real meetups, real seats, no endless feed.\n\nNómadaLingo is a bilingual meetups app for digital nomads, travellers and anyone new in town. Every plan is posted by an approved local host, and every detail sits in one place.\n\nSEE WHAT'S ON THIS WEEK\nBrowse meetups nearby by date, area, format, language and level. Each listing shows the venue, a map pin, the local time, the languages spoken, the level, and the cost — including when it is free.\n\nA LINK IS ENOUGH\nPublic meetup pages open in the browser, so you can share a plan with someone who does not have the app yet.\n\nSAVE YOUR SEAT\nReserve in one tap. When a meetup is full you join the waitlist in order, and if a seat frees up we hold it for you for a limited time so you can confirm. Cancel any time and the next person moves up.\n\nKNOW WHAT YOU'RE WALKING INTO\nEvery listing says what to expect if you come alone, how the session languages are split, and what the venue minimum is. Add it to your calendar or open directions.\n\nALL YOUR PLANS IN ONE PLACE\nUpcoming, waitlisted and past meetups live under My Events, with a reminder before the day and a way to see who you met afterwards.\n\nSPANISH AND ENGLISH\nThe interface switches language independently of the meetup's own language, and every time is shown in local time.\n\nBuilt with approved hosts, reportable profiles and messages, instant blocking, and account deletion in Settings. Your email is never shown publicly.",
         "keywords": [
-          "nomad",
+          "meetup",
           "digital nomad",
+          "punta cana",
           "language exchange",
-          "meet people",
-          "travel",
-          "community",
-          "expat"
+          "expat",
+          "community"
         ],
         "marketingUrl": "https://nomadalingoapp.expo.app",
         "supportUrl": "https://nomadalingoapp.expo.app/support.html",
@@ -44,16 +43,16 @@
       },
       "es-ES": {
         "title": "NómadaLingo",
-        "subtitle": "Conecta con nómadas",
-        "promoText": "Conoce nómadas, únete a eventos locales y practica idiomas.",
-        "description": "Conoce gente, practica idiomas y encuentra tu comunidad, estés donde estés.\n\nNómadaLingo es una app social para nómadas digitales, viajeros y personas que aprenden idiomas y quieren conexiones reales.\n\nDESCUBRE EVENTOS\nEncuentra quedadas, intercambios de idiomas, sesiones de coworking y actividades locales cerca de ti. Consulta los detalles, confirma tu asistencia con un toque y mira quién más va.\n\nCONOCE PERSONAS\nExplora perfiles de otros nómadas. Descubre qué idiomas habla cada persona, cuáles está aprendiendo, su nivel y una breve presentación.\n\nCHATEA CON SEGURIDAD\nLas conversaciones empiezan con una solicitud de mensaje y solo se abren cuando ambas personas aceptan. Puedes rechazar, cancelar o reportar en cualquier momento, y bloquear a alguien al instante.\n\nSEGURIDAD DESDE EL DISEÑO\nReporta perfiles y mensajes, bloquea usuarios y elimina tu cuenta cuando quieras. Tu correo nunca aparece en tu perfil público.\n\nDISPONIBLE EN ESPAÑOL E INGLÉS\nCambia de idioma cuando quieras desde la pantalla de bienvenida o tu perfil.\n\nEstés en Ciudad de México, Lisboa o Bangkok, NómadaLingo te ayuda a encontrar a tu gente y aprender el idioma local.",
+        "subtitle": "Quedadas en Punta Cana",
+        "promoText": "Descubre las quedadas de esta semana, reserva tu lugar y conoce gente en tu idioma.",
+        "description": "Encuentra a tu gente esta semana: quedadas reales, lugares reales y nada de feeds interminables.\n\nNómadaLingo es una app bilingüe de quedadas para nómadas digitales, viajeros y cualquiera que acabe de llegar. Cada plan lo publica un anfitrión local aprobado y todos los detalles están en un solo lugar.\n\nMIRA QUÉ HAY ESTA SEMANA\nExplora quedadas por fecha, zona, formato, idioma y nivel. Cada plan muestra el lugar, el pin en el mapa, la hora local, los idiomas de la sesión, el nivel y el costo, incluso cuando es gratis.\n\nCON UN ENLACE BASTA\nLas páginas públicas se abren en el navegador, así puedes compartir un plan con alguien que todavía no tiene la app.\n\nRESERVA TU LUGAR\nReserva con un toque. Si la quedada está llena, entras a la lista de espera por orden y, si se libera un lugar, te lo guardamos por tiempo limitado para que lo confirmes. Puedes cancelar cuando quieras y la siguiente persona sube.\n\nSABES A QUÉ VAS\nCada plan dice qué esperar si vienes solo, cómo se reparten los idiomas de la sesión y el consumo mínimo del lugar. Añádelo a tu calendario o abre la ruta.\n\nTODOS TUS PLANES EN UN LUGAR\nTus quedadas próximas, en espera y pasadas están en Mis eventos, con un recordatorio antes del día y una forma de ver a quién conociste después.\n\nESPAÑOL E INGLÉS\nLa interfaz cambia de idioma sin importar el idioma de la quedada, y todas las horas se muestran en hora local.\n\nCon anfitriones aprobados, perfiles y mensajes reportables, bloqueo inmediato y eliminación de cuenta desde Ajustes. Tu correo nunca se muestra en público.",
         "keywords": [
-          "nómada",
+          "quedadas",
+          "nómada digital",
+          "punta cana",
           "intercambio de idiomas",
-          "conocer gente",
-          "viajar",
-          "comunidad",
-          "expatriados"
+          "expatriados",
+          "comunidad"
         ],
         "marketingUrl": "https://nomadalingoapp.expo.app",
         "supportUrl": "https://nomadalingoapp.expo.app/support.html",
@@ -70,7 +69,7 @@
       "email": "support@nomadalingo.com",
       "phone": "+18296508431",
       "demoRequired": false,
-      "notes": "NómadaLingo is a community app for digital nomads. No demo credentials are required: tap 'Continue with Apple' on the welcome screen, or enter any email address you control and we send an 8-digit one-time code (no password).\n\nAfter a short onboarding (name, languages, 18+ confirmation) the app opens on a populated community: 7 member profiles with bios and language levels, and 3 upcoming events (meetup, language exchange, coworking). Events can be opened and joined in one tap.\n\nChat is request-based by design: open any profile, send a message request, and the conversation opens once the other member accepts.\n\nModeration and safety: messages, bios and display names are filtered server-side for objectionable language; every profile and message can be reported; any member can be blocked instantly; and account deletion is available in Settings. Support is at https://nomadalingoapp.expo.app/support.html and the privacy policy at https://nomadalingoapp.expo.app/privacy.html."
+      "notes": "NómadaLingo is a meetups app for digital nomads and newcomers in Punta Cana. No demo credentials are required: tap 'Continue with Apple' on the welcome screen, or enter any email address you control and we send a one-time code (no password).\n\nAfter onboarding (name, languages, 18+ confirmation) the app opens on this week's meetups, listed by date, area, format, language and level. Each listing shows the venue, local time, session languages, level and cost. Tapping a listing opens the full plan; a seat can be reserved in one tap, and a full meetup offers a first-come waitlist. When a seat frees up it is held for a limited time and the member is asked to confirm.\n\nThe pilot community is populated: a small number of upcoming meetups across Bávaro, Cap Cana and El Cortecito, each posted by an approved host.\n\nPublic share pages: every published meetup has a public URL that renders without signing in, so a host can share the plan outside the app. Those pages are read-only.\n\nChat is request-based by design: open a profile, send a message request, and the conversation opens once the other member accepts.\n\nModeration and safety: messages, bios and display names are filtered server-side for objectionable language; profiles and messages can be reported; any member can be blocked instantly; and account deletion is available in Settings. Reservations are free and no payment is taken in the app. Support is at https://nomadalingoapp.expo.app/support.html and the privacy policy at https://nomadalingoapp.expo.app/privacy.html."
     }
   }
 }
