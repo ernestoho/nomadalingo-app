@@ -2,12 +2,18 @@
 #
 # Runs right after `login.yaml`, which already lands here, so it does not
 # navigate; it only proves the screen finished loading before the screenshot is
-# taken. "Practicas" is a filter-row label that exists on Explore and nowhere
-# else, so it distinguishes a loaded list from a spinner.
+# taken.
+#
+# The assertions describe a *loaded list*, not just a rendered screen: the
+# heading alone would pass while a spinner or an empty state was on screen. So
+# it waits for the heading, then rules out both alternatives. Maestro matches
+# text by substring, so "Esta semana" matches the heading "Esta semana en Punta
+# Cana" without depending on where the line wraps.
 appId: com.ernestoho.nomadalingo
 ---
 - extendedWaitUntil:
-    visible: "Punta Cana"
+    visible: "Esta semana"
     timeout: 30000
-- assertVisible: "Practicas"
+- assertNotVisible: "Cargando los encuentros"
+- assertNotVisible: "Todavía no hay encuentros publicados"
 - waitForAnimationToEnd

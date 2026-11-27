@@ -106,7 +106,7 @@ export function EventFilters({
         ))}
       </Row>
 
-      <Row label={<Copy muted size={12} bold>{es ? 'Practicas' : 'Practice'}</Copy>}>
+      <Row label={<Copy muted size={12} bold>{es ? 'Prácticas' : 'Practice'}</Copy>}>
         <Chip
           label={es ? 'Cualquiera' : 'Any'}
           selected={!value.language}
