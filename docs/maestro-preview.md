@@ -90,6 +90,12 @@ does not let it be changed. A phone-shaped layout is not available, so the
 two-column desktop breakpoint is what renders. Treat the preview as "is the
 product logic right", not "does it feel right on a phone".
 
+Tried and rejected, so nobody repeats it: `maestro test --screen-size 430x932`
+is documented as "(Web only) Set the size of the headless browser" and is
+**accepted without error, but ignored** — the flow passed and `takeScreenshot`
+still produced a 1200×588 PNG (checked with `sips`, 2026-11-26). Do not build a
+phone-shaped preview on this flag.
+
 For the native path, see §7.
 
 ---

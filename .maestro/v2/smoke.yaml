@@ -1,0 +1,36 @@
+# v2 — the signed-out surface on a real phone.
+#
+# Runs on a cloud device (iPhone SE 3rd gen, iOS 18.2) or any local simulator:
+#
+#   Maestro MCP   run_on_cloud({ app_file, flows: ".maestro/v2/smoke.yaml", ... })
+#   Maestro CLI   maestro test .maestro/v2/smoke.yaml
+#
+# clearState wipes AsyncStorage, which is where the interface language lives, so
+# this starts in Spanish — the default. clearKeychain wipes the Supabase session,
+# which clearState does not always reach.
+appId: com.ernestoho.nomadalingo
+name: v2 · signed out
+tags:
+  - v2
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+
+# The splash is static: it waits for the button, it does not auto-advance, so a
+# slow first launch only needs a longer timeout. Fonts gate the first paint, and
+# a font error still reveals the app, so this cannot hang forever.
+- extendedWaitUntil:
+    visible: "Cualquier idioma"
+    timeout: 60000
+- assertVisible: "Punta Cana"
+
+- tapOn: "Cualquier idioma"
+
+# The auth landing. Both routes out of it have to be present, and the splash
+# copy above must be gone, or the tap silently did nothing.
+- extendedWaitUntil:
+    visible: "Ya tengo cuenta"
+    timeout: 20000
+- assertVisible: "Crear cuenta"
+- assertNotVisible: "Cualquier idioma"

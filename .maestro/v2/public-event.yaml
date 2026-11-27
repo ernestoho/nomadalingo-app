@@ -1,0 +1,64 @@
+# v2 — a public meetup page, read before signing in.
+#
+# This is the one member-facing surface that must work for someone who has never
+# opened the app: a shared link has to render the meetup, not a login wall. It is
+# the requirement most likely to regress silently, because the author of the
+# change is always signed in.
+#
+#   Maestro CLI
+#     maestro test \
+#       --env PUBLIC_SLUG=sunset-networking-fd4c11 \
+#       --env EVENT_TITLE="Networking al atardecer" \
+#       .maestro/v2/public-event.yaml
+#
+# Assertions are chosen from what the *data* guarantees, not from what the
+# component could render:
+#
+#   * "Cuándo" is an unconditional section on the page.
+#   * "El plan" only renders when the event has a non-empty description, so it
+#     proves the body loaded rather than the hero title being echoed. The event
+#     named above has one; check before pointing this flow at a different slug.
+#   * "Al llegar" is deliberately NOT used: it depends on venue entry notes and
+#     is legitimately absent, so asserting it would fail on correct behaviour.
+appId: com.ernestoho.nomadalingo
+name: v2 · public page before sign-in
+tags:
+  - v2
+---
+# clearKeychain matters: the Supabase session lives in the keychain/SecureStore,
+# which clearState alone does not always remove. A leftover session would let the
+# app load the page as a member and quietly stop testing the signed-out path.
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Cualquier idioma"
+    timeout: 60000
+
+# Deep link rather than tapping through, so this also covers the link a member
+# actually shares.
+- openLink: "nomadalingo://e/${PUBLIC_SLUG}"
+# iOS asks for confirmation the first time a custom scheme is opened while
+# another app is in front. The prompt follows the device locale.
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Abrir"
+    optional: true
+
+- extendedWaitUntil:
+    visible: "${EVENT_TITLE}"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Cuándo"
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element: "El plan"
+    direction: DOWN
+    timeout: 20000
+
+# The point of the flow: no sign-in surface anywhere on this screen.
+- assertNotVisible: "Ya tengo cuenta"
+- assertNotVisible: "Crear cuenta"
