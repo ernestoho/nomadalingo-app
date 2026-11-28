@@ -27,6 +27,9 @@ appId: com.ernestoho.nomadalingo
 - waitForAnimationToEnd
 # "En espera" is also the chip's own label, so asserting it would pass before
 # the segment changed. The queue position is only rendered on a waitlist row.
+# The row renders it mid-string — "En lista de espera · posición 1" — and
+# Maestro's match is anchored, so the leading .* is required: run 3 failed this
+# assert with "posición.*" even though the screenshot showed exactly that text.
 - extendedWaitUntil:
-    visible: "posición.*"
+    visible: ".*posición.*"
     timeout: 20000
