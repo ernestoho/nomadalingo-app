@@ -255,6 +255,26 @@ jobs:
             echo
           done
 
+      # simctl screenshots are RGBA. The alpha channel is fully opaque, and the
+      # 1.0 set was approved with it, but App Store Connect's rule is "no
+      # transparency" and our own Gate 4 check is `hasAlpha: no`. The round-trip
+      # through BMP drops the channel and is pixel-identical: verified with
+      # PIL ImageChops.difference on the 2026-11-28 set — no differing region.
+      - name: Strip the alpha channel from screenshots
+        if: always()
+        run: |
+          set -euo pipefail
+          for f in shots/*.png; do
+            [ -e "$f" ] || continue
+            sips -s format bmp "$f" --out "$f.bmp" >/dev/null
+            sips -s format png "$f.bmp" --out "$f" >/dev/null
+            rm "$f.bmp"
+          done
+          for f in shots/*.png; do
+            printf '%-24s %s\n' "$(basename "$f")" \
+              "$(sips -g pixelWidth -g pixelHeight -g hasAlpha "$f" | tail -3 | tr -d '\n' | sed 's/  */ /g')"
+          done
+
       - name: Stop screen recording
         if: always()
         run: |
