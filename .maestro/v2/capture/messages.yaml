@@ -3,10 +3,19 @@
 # "conversaciones" is in the screen heading ("Buenas conversaciones"), so it is
 # present whether or not the account has any threads — a spinner would not match
 # it. Seeded threads are still needed for the screenshot to be worth shipping.
+#
+# Same retry as the other tab flows: a tap can report COMPLETED without the app
+# navigating, and a wrong screenshot with no error is worse than a failed flow.
 appId: com.ernestoho.nomadalingo
 ---
 - tapOn: "Mensajes, tab, 3 of 4"
 - waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "conversaciones"
+    commands:
+      - tapOn: "Mensajes, tab, 3 of 4"
+      - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "conversaciones"
     timeout: 20000

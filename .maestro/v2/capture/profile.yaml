@@ -1,8 +1,17 @@
 # v2 capture — Profile.
+#
+# Same retry as the other tab flows: a tap can report COMPLETED without the app
+# navigating.
 appId: com.ernestoho.nomadalingo
 ---
 - tapOn: "Perfil, tab, 4 of 4"
 - waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "Tu perfil"
+    commands:
+      - tapOn: "Perfil, tab, 4 of 4"
+      - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "Tu perfil"
     timeout: 20000

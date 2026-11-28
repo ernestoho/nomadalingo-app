@@ -8,13 +8,25 @@
 # the segment renders its empty state, which is honest but not what we want to
 # ship as a screenshot.
 #
-# Segment labels carry their count ("En espera · 1"), hence the wildcard.
+# Segment labels carry their count ("En espera · 1"), hence the wildcard, and
+# the tab tap gets one retry — see my-events.yaml for why.
 appId: com.ernestoho.nomadalingo
 ---
 - tapOn: "Mis eventos, tab, 2 of 4"
 - waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "Próximos.*"
+    commands:
+      - tapOn: "Mis eventos, tab, 2 of 4"
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Próximos.*"
+    timeout: 20000
 - tapOn: "En espera.*"
 - waitForAnimationToEnd
+# "En espera" is also the chip's own label, so asserting it would pass before
+# the segment changed. The queue position is only rendered on a waitlist row.
 - extendedWaitUntil:
-    visible: "En espera.*"
+    visible: "posición.*"
     timeout: 20000

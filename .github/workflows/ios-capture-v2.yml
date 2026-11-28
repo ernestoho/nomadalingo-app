@@ -189,6 +189,14 @@ jobs:
           UDID="${{ steps.sim.outputs.udid }}"
           mkdir -p shots
 
+          # A flow that fails does not stop the run — the remaining screens are
+          # still worth having — but the run must not go green. The first v2 run
+          # "succeeded" while two of its nine screenshots were of the wrong
+          # screen, which is the one failure mode that can reach the store
+          # unnoticed.
+          FAILURES="${RUNNER_TEMP}/capture-failures"
+          : > "$FAILURES"
+
           snap () {
             sleep 2
             xcrun simctl io "$UDID" screenshot "shots/$1.png"
@@ -197,6 +205,7 @@ jobs:
           # pixels come from simctl and Maestro only drives navigation.
           play () {
             if ! maestro test ".maestro/v2/capture/$1.yaml"; then
+              echo "$1" >> "$FAILURES"
               echo "::warning::.maestro/v2/capture/$1.yaml failed — the matching screenshot is not trustworthy"
             fi
           }
@@ -222,6 +231,7 @@ jobs:
           if ! maestro test \
               -e EVENT_LINK="nomadalingo://event/${{ inputs.event_id }}" \
               .maestro/v2/capture/event.yaml; then
+            echo "event" >> "$FAILURES"
             echo "::warning::event detail capture failed"
           fi
           snap 06-evento
@@ -229,6 +239,7 @@ jobs:
           if ! maestro test \
               -e PUBLIC_SLUG="${{ inputs.public_slug }}" \
               .maestro/v2/capture/public.yaml; then
+            echo "public" >> "$FAILURES"
             echo "::warning::public page capture failed"
           fi
           snap 07-publico
@@ -283,3 +294,19 @@ jobs:
             preview.mp4
             ~/.maestro/tests
           if-no-files-found: warn
+
+      # Last, so every artifact is uploaded before the job goes red. The point
+      # of this step is that a wrong screenshot must not be able to pass as a
+      # green run: run 1 reported success while 02-mis-eventos.png was a photo
+      # of Explore, and nothing in the UI would have caught it.
+      - name: Fail the run if any flow failed
+        if: always()
+        run: |
+          FAILURES="${RUNNER_TEMP}/capture-failures"
+          if [ -s "$FAILURES" ]; then
+            echo "These flows failed, so their screenshots are not trustworthy:"
+            sed 's/^/  - /' "$FAILURES"
+            echo "::error::$(wc -l < "$FAILURES" | tr -d ' ') capture flow(s) failed — see the warnings above"
+            exit 1
+          fi
+          echo "All capture flows passed."
