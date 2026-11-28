@@ -156,7 +156,7 @@ export default function PeopleScreen() {
               <Copy muted bold size={12}>
                 {es ? 'Practica' : 'Practices'}
               </Copy>
-              <LanguageChips accent values={item.learning_languages} />
+              <LanguageChips accent values={item.learning_languages} language={language} />
             </View>
           </View>
         </PressableFeedback>

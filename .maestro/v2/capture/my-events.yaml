@@ -6,10 +6,14 @@
 #
 # Spanish is correct here: `clearState` wipes AsyncStorage, where the interface
 # language lives, and the default is `es`.
+#
+# The segment chip renders its count inside the same label — "Próximos · 2" — so
+# the matcher needs the trailing wildcard. A bare "Próximos" matched nothing and
+# failed the flow even though the screen was correct.
 appId: com.ernestoho.nomadalingo
 ---
 - tapOn: "Mis eventos, tab, 2 of 4"
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: "Próximos"
+    visible: "Próximos.*"
     timeout: 20000

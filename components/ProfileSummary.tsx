@@ -30,11 +30,11 @@ export function ProfileSummary({
       </View>
       <View style={{ gap: 14 }}>
         <Heading size={22}>{es ? 'Habla' : 'Speaks'}</Heading>
-        <LanguageChips values={profile.spoken_languages} />
+        <LanguageChips values={profile.spoken_languages} language={language} />
       </View>
       <View style={{ gap: 14 }}>
         <Heading size={22}>{es ? 'Practica' : 'Practices'}</Heading>
-        <LanguageChips accent values={profile.learning_languages} />
+        <LanguageChips accent values={profile.learning_languages} language={language} />
       </View>
     </View>
   );

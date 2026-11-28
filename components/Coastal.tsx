@@ -3,6 +3,8 @@ import { View, type StyleProp, type TextStyle, type ViewStyle } from 'react-nati
 import { Avatar, Button, Card, Chip, PressableFeedback, Typography } from 'heroui-native';
 import { ArrowRight, ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { BRAND_COLORS as C, BRAND_FONTS as F } from '@/lib/brand';
+import { languageLabel } from '@/lib/labels';
+import type { AppLanguage } from '@/lib/i18n';
 
 export const UI = {
   ...C,
@@ -189,7 +191,21 @@ export function ProfileAvatar({
     </Avatar>
   );
 }
-export function LanguageChips({ values, accent = false }: { values: string[]; accent?: boolean }) {
+/**
+ * `values` are ISO codes ('es', 'en') straight from the database, so the chip
+ * has to translate them. Rendering the code itself put "es" and "en" on the
+ * profile screen — accurate, and unreadable to anyone who does not think in
+ * locale tags.
+ */
+export function LanguageChips({
+  values,
+  accent = false,
+  language,
+}: {
+  values: string[];
+  accent?: boolean;
+  language: AppLanguage;
+}) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {values.map((value) => (
@@ -200,7 +216,7 @@ export function LanguageChips({ values, accent = false }: { values: string[]; ac
           style={{ maxWidth: '100%' }}
         >
           <Chip.Label numberOfLines={1} style={{ fontFamily: F.medium }}>
-            {value}
+            {languageLabel(value, language)}
           </Chip.Label>
         </Chip>
       ))}

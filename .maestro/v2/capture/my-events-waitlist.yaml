@@ -7,12 +7,14 @@
 # Requires the demo account to be on the waitlist of a full event; if it is not,
 # the segment renders its empty state, which is honest but not what we want to
 # ship as a screenshot.
+#
+# Segment labels carry their count ("En espera · 1"), hence the wildcard.
 appId: com.ernestoho.nomadalingo
 ---
 - tapOn: "Mis eventos, tab, 2 of 4"
 - waitForAnimationToEnd
-- tapOn: "En espera"
+- tapOn: "En espera.*"
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: "En espera"
+    visible: "En espera.*"
     timeout: 20000

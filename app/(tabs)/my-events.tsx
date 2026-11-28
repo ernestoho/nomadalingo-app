@@ -28,18 +28,28 @@ export default function MyEventsScreen() {
   const groups = useMemo(() => {
     const now = Date.now();
     const rows = query.data ?? [];
+    // The rows arrive newest-booking-first, which is the right order for nothing
+    // on this screen: "Upcoming" read 3 Dec above 28 Nov. Sort by the thing the
+    // member is planning around, and reverse the past segment so the meetup they
+    // went to yesterday is the one they can still remember.
+    const startsAt = (row: MyEvent) => new Date(row.event.starts_at).getTime();
+    const soonestFirst = (a: MyEvent, b: MyEvent) => startsAt(a) - startsAt(b);
     return {
       // A held seat belongs here: the member has it, and the one thing they must
       // do is answer it before it goes.
-      upcoming: rows.filter(
-        (row) =>
-          (row.status === 'confirmed' || row.status === 'held') &&
-          new Date(row.event.starts_at).getTime() >= now,
-      ),
-      waitlisted: rows.filter((row) => row.status === 'waitlisted'),
-      past: rows.filter(
-        (row) => row.status === 'confirmed' && new Date(row.event.starts_at).getTime() < now,
-      ),
+      upcoming: rows
+        .filter(
+          (row) =>
+            (row.status === 'confirmed' || row.status === 'held') &&
+            new Date(row.event.starts_at).getTime() >= now,
+        )
+        .sort(soonestFirst),
+      waitlisted: rows.filter((row) => row.status === 'waitlisted').sort(soonestFirst),
+      past: rows
+        .filter(
+          (row) => row.status === 'confirmed' && new Date(row.event.starts_at).getTime() < now,
+        )
+        .sort((a, b) => startsAt(b) - startsAt(a)),
     };
   }, [query.data]);
 

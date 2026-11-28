@@ -47,12 +47,17 @@ export default function PublicEventScreen() {
   const planText = (event ? (es ? event.description_es : event.description_en) : '').trim();
 
   return (
-    <AppScreen topInset={false}>
+    <AppScreen>
       {/*
         A guest arrives here from a WhatsApp link and has never seen the app, so
         there is no "back" to offer and no title to repeat. A brand bar plus the
         language switch is the whole chrome; the event itself is the first thing
         on screen, above the fold.
+
+        The bar still honours the top safe area. This screen used to opt out of
+        it to buy 60 points of space, which put "NómadaLingo · Punta Cana"
+        directly under the status bar clock on a 6.9" device — the first thing a
+        guest from a share link would see is two texts on top of each other.
       */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Copy bold size={13} style={{ color: UI.tealDarker, flex: 1 }}>

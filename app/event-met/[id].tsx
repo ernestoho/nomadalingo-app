@@ -218,7 +218,7 @@ export default function EventMetScreen() {
                             </Copy>
                           </View>
                         </View>
-                        <LanguageChips accent values={person.learning_languages} />
+                        <LanguageChips accent values={person.learning_languages} language={language} />
                         <Action
                           compact
                           secondary={sentTo === person.user_id}
