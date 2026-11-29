@@ -25,11 +25,15 @@ appId: com.ernestoho.nomadalingo
     timeout: 20000
 - tapOn: "En espera.*"
 - waitForAnimationToEnd
-# "En espera" is also the chip's own label, so asserting it would pass before
-# the segment changed. The queue position is only rendered on a waitlist row.
-# The row renders it mid-string — "En lista de espera · posición 1" — and
-# Maestro's match is anchored, so the leading .* is required: run 3 failed this
-# assert with "posición.*" even though the screenshot showed exactly that text.
+# What proves the segment switched: EventCard is ONE flattened accessibility
+# element labelled "<title>, <area>" — run 4's hierarchy dump shows the state
+# badge ("En lista de espera · posición 1"), the venue and the chips are all
+# inside it and invisible to Maestro, which is why both "posición.*" and
+# ".*posición.*" failed on runs 3 and 4 while the screenshot showed the text
+# plainly. The leave-waitlist button renders only for a waitlisted row (a
+# confirmed row offers "Cancelar", a held one "Confirmar lugar"), and only in
+# this segment, so it proves both "segment switched" and "row present" with
+# something the tree actually exposes.
 - extendedWaitUntil:
-    visible: ".*posición.*"
+    visible: "Salir de la lista"
     timeout: 20000
