@@ -89,6 +89,28 @@ export function Copy({
     </Typography>
   );
 }
+/**
+ * A small label that sits on a card: the event facts (format, level, cost) and
+ * the level next to "Practica". Event detail, the public page and the profile
+ * had each grown their own copy with slightly different padding — the kind of
+ * drift a shared component exists to prevent.
+ */
+export function Pill({ label, onDark = false }: { label: string; onDark?: boolean }) {
+  return (
+    <View
+      style={{
+        borderRadius: 999,
+        paddingHorizontal: 11,
+        paddingVertical: 5,
+        backgroundColor: onDark ? 'rgba(255,255,255,0.14)' : C.tealLight,
+      }}
+    >
+      <Copy size={12} bold light={onDark} style={onDark ? undefined : { color: C.tealDarker }}>
+        {label}
+      </Copy>
+    </View>
+  );
+}
 export function ScreenHeading({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 }}>

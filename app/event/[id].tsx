@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '@/components/AppScreen';
 import { ConfirmAction } from '@/components/ConfirmAction';
-import { Action, Copy, Heading, UI, layout } from '@/components/Coastal';
+import { Action, Copy, Heading, Pill, UI, layout } from '@/components/Coastal';
 import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
@@ -72,6 +72,13 @@ export default function EventDetailScreen() {
   const area = venue?.area || event?.area || '';
   const seatsLeft = event ? Math.max(event.capacity - event.rsvp_count, 0) : 0;
   const isFull = seatsLeft === 0;
+  // The note explains the arrangement ("each pays their own"), so it belongs
+  // with the price, not with the headcount it used to sit under.
+  const costNote = event
+    ? es
+      ? event.cost_note_es || event.cost_note_en
+      : event.cost_note_en || event.cost_note_es
+    : '';
   // Giving up a seat is one tap away and can send a member to the back of the
   // waitlist, so leaving asks first; claiming a seat does not.
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -231,10 +238,17 @@ export default function EventDetailScreen() {
                 {es ? event.title_es : event.title_en}
               </Heading>
 
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <Pill light label={formatLabel(event.format, language)} />
-                <Pill light label={levelLabel(event.level, language)} />
-                <Pill light label={formatCostDop(event.cost_dop, language)} />
+              <View style={{ gap: 10 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Pill onDark label={formatLabel(event.format, language)} />
+                  <Pill onDark label={levelLabel(event.level, language)} />
+                  <Pill onDark label={formatCostDop(event.cost_dop, language)} />
+                </View>
+                {costNote ? (
+                  <Copy light muted size={13}>
+                    {costNote}
+                  </Copy>
+                ) : null}
               </View>
 
               {seat?.status === 'confirmed' ? (
@@ -323,15 +337,6 @@ export default function EventDetailScreen() {
                     : es
                       ? `${seatsLeft} de ${event.capacity} lugares libres`
                       : `${seatsLeft} of ${event.capacity} spots left`
-                }
-                note={
-                  event.cost_dop === null
-                    ? undefined
-                    : event.cost_note_es || event.cost_note_en
-                      ? es
-                        ? event.cost_note_es || event.cost_note_en
-                        : event.cost_note_en || event.cost_note_es
-                      : undefined
                 }
               />
             </View>
@@ -494,7 +499,11 @@ export default function EventDetailScreen() {
               />
             ) : (
               <Action
-                secondary={seat?.status === 'confirmed' || seat?.status === 'waitlisted'}
+                secondary={seat?.status === 'confirmed'}
+                // Leaving a waitlist is the only thing to do there, but it is
+                // still a way out — it should not be the loudest button on the
+                // screen. Ghost keeps it reachable and quiet.
+                ghost={seat?.status === 'waitlisted'}
                 icon={
                   seat?.status === 'confirmed'
                     ? X
@@ -540,23 +549,6 @@ export default function EventDetailScreen() {
           </View>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-function Pill({ label, light = false }: { label: string; light?: boolean }) {
-  return (
-    <View
-      style={{
-        borderRadius: 999,
-        paddingHorizontal: 11,
-        paddingVertical: 5,
-        backgroundColor: light ? 'rgba(255,255,255,0.14)' : UI.tealLight,
-      }}
-    >
-      <Copy size={12} bold light={light} style={light ? undefined : { color: UI.tealDarker }}>
-        {label}
-      </Copy>
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { SectionList, View } from 'react-native';
 import { FieldError, PressableFeedback } from 'heroui-native';
 import { ChevronRight, MessageCircle, UserPlus } from 'lucide-react-native';
@@ -10,6 +10,7 @@ import {
   Action,
   Copy,
   Heading,
+  Pill,
   ProfileAvatar,
   ScreenHeading,
   UI,
@@ -20,12 +21,16 @@ import { useAuth } from '@/lib/auth';
 import {
   useChatRequests,
   useConversations,
+  useLastMessages,
   useMvpActions,
   usePeople,
   type ChatRequest,
   type Conversation,
+  type LastMessage,
 } from '@/lib/data/mvp';
 import { useI18n } from '@/lib/i18n';
+import { useConversationReadState } from '@/lib/read-state';
+import { messageTimeLabel } from '@/lib/time';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 
 type Row = { kind: 'request'; value: ChatRequest } | { kind: 'conversation'; value: Conversation };
@@ -37,14 +42,31 @@ export default function InboxScreen() {
   const requestQuery = useChatRequests(user?.id);
   const conversationQuery = useConversations(user?.id);
   const peopleQuery = usePeople(user?.id);
+  // The list is useless without the last line of each thread — a name and a
+  // date is a contact list, not a conversation list. Preview comes from the
+  // newest message; "new" comes from when this device last opened the thread
+  // (see lib/read-state.ts — there is no read column to ask).
+  const conversationIds = useMemo(
+    () => (conversationQuery.data ?? []).map((conversation) => conversation.id),
+    [conversationQuery.data],
+  );
+  const lastMessages = useLastMessages(conversationIds);
+  const readAt = useConversationReadState();
   const { acceptRequest, declineRequest } = useMvpActions();
   const [actionError, setActionError] = useState('');
   const { refetch: refetchRequests } = requestQuery;
   const { refetch: refetchConversations } = conversationQuery;
   const { refetch: refetchPeople } = peopleQuery;
+  const { refetch: refetchLastMessages } = lastMessages;
   const refresh = useCallback(
-    () => Promise.all([refetchRequests(), refetchConversations(), refetchPeople()]),
-    [refetchRequests, refetchConversations, refetchPeople],
+    () =>
+      Promise.all([
+        refetchRequests(),
+        refetchConversations(),
+        refetchPeople(),
+        refetchLastMessages(),
+      ]),
+    [refetchRequests, refetchConversations, refetchPeople, refetchLastMessages],
   );
   useRefreshOnFocus(refresh);
   const incoming = (requestQuery.data || []).filter(
@@ -70,6 +92,17 @@ export default function InboxScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     }
   };
+  const previewOf = (last?: LastMessage) => {
+    if (!last) return es ? 'Empieza con un hola' : 'Start with a hello';
+    if (last.deleted_at) return es ? 'Mensaje eliminado' : 'Message removed';
+    const body = last.body.replace(/\s+/g, ' ').trim();
+    return last.sender_id === user?.id ? `${es ? 'Tú' : 'You'}: ${body}` : body;
+  };
+  const isNew = (last?: LastMessage) => {
+    if (!last || last.sender_id === user?.id) return false;
+    const seen = readAt[last.conversation_id];
+    return !seen || new Date(last.created_at).getTime() > new Date(seen).getTime();
+  };
   const sections: { title: string; kind: 'request' | 'conversation'; data: Row[] }[] =
     loading || error
       ? []
@@ -90,7 +123,11 @@ export default function InboxScreen() {
       style={layout.screen}
       contentContainerStyle={[
         layout.content,
-        { paddingTop: insets.top + 22, paddingBottom: insets.bottom + 32 },
+        // `layout.content` carries `gap: 24`, which a SectionList applies
+        // between every child — header block, section header, each row, footer.
+        // That stacking is what made this screen read as empty: ~54 points
+        // between a card and the next heading. Spacing is set explicitly here.
+        { gap: 0, paddingTop: insets.top + 22, paddingBottom: insets.bottom + 32 },
       ]}
       sections={sections}
       keyExtractor={(item) => item.value.id}
@@ -100,7 +137,7 @@ export default function InboxScreen() {
       }
       onRefresh={() => void refresh()}
       ListHeaderComponent={
-        <View style={{ gap: 20, paddingBottom: 24 }}>
+        <View style={{ gap: 20, paddingBottom: 16 }}>
           <ScreenHeading title={es ? 'Buenas\nconversaciones.' : 'Good\nconversations.'} />
           {actionError ? <FieldError>{actionError}</FieldError> : null}
           {loading || error ? (
@@ -124,13 +161,24 @@ export default function InboxScreen() {
         </View>
       }
       renderSectionHeader={({ section }) => (
-        <View style={{ paddingTop: 12, paddingBottom: 16 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            paddingTop: 12,
+            paddingBottom: 10,
+          }}
+        >
           <Heading size={22}>{section.title}</Heading>
+          {section.kind === 'request' && section.data.length ? (
+            <Pill label={String(section.data.length)} />
+          ) : null}
         </View>
       )}
       renderSectionFooter={({ section }) =>
         section.data.length ? (
-          <View style={{ height: 18 }} />
+          <View style={{ height: 16 }} />
         ) : (
           <StateView
             icon={section.kind === 'request' ? UserPlus : MessageCircle}
@@ -148,7 +196,7 @@ export default function InboxScreen() {
           />
         )
       }
-      ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+      ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
       renderItem={({ item }) => {
         const otherId =
           item.kind === 'request'
@@ -163,11 +211,11 @@ export default function InboxScreen() {
             <Animated.View
               entering={FadeIn.duration(160)}
               exiting={FadeOut.duration(100)}
-              style={{ backgroundColor: UI.surface, padding: 20, borderRadius: 24, gap: 18 }}
+              style={{ backgroundColor: UI.surface, padding: 16, borderRadius: 24, gap: 14 }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <ProfileAvatar name={name} id={otherId} size={54} />
-                <View style={{ flex: 1, gap: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <ProfileAvatar name={name} id={otherId} size={52} />
+                <View style={{ flex: 1, gap: 2 }}>
                   <Copy bold size={16}>
                     {name}
                   </Copy>
@@ -214,40 +262,67 @@ export default function InboxScreen() {
             </Animated.View>
           );
         const conversation = item.value;
+        const last = lastMessages.data?.[conversation.id];
+        // If the preview query failed, saying "start with a hello" to a thread
+        // that visibly has messages would be a lie — fall back to the date.
+        const unread = !lastMessages.error && isNew(last);
+        const preview = lastMessages.error
+          ? ''
+          : lastMessages.isLoading && !last
+            ? '…'
+            : previewOf(last);
+        const time = last
+          ? messageTimeLabel(last.created_at, language)
+          : conversation.last_message_at
+            ? messageTimeLabel(conversation.last_message_at, language)
+            : '';
         return (
           <PressableFeedback
             onPress={() => router.push({ pathname: '/chat/[id]', params: { id: conversation.id } })}
             accessibilityRole="button"
-            accessibilityLabel={name}
+            accessibilityLabel={
+              unread ? `${name}, ${es ? 'mensaje nuevo' : 'new message'}` : name
+            }
+            accessibilityHint={preview}
             style={{ borderRadius: 24 }}
           >
             <View
               style={{
                 flexDirection: 'row',
-                gap: 14,
+                gap: 12,
                 alignItems: 'center',
                 backgroundColor: UI.surface,
-                padding: 20,
+                padding: 16,
                 borderRadius: 24,
               }}
             >
-              <ProfileAvatar name={name} id={otherId} size={56} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Copy bold size={16}>
-                  {name}
-                </Copy>
-                <Copy muted size={13}>
-                  {conversation.last_message_at
-                    ? new Date(conversation.last_message_at).toLocaleDateString(
-                        es ? 'es-DO' : 'en-US',
-                        { month: 'short', day: 'numeric' },
-                      )
-                    : es
-                      ? 'Empieza con un hola'
-                      : 'Start with a hello'}
+              <ProfileAvatar name={name} id={otherId} size={52} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {unread ? (
+                    <View
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 4,
+                        backgroundColor: UI.tealDarker,
+                      }}
+                    />
+                  ) : null}
+                  <Copy bold size={16} lines={1} style={{ flex: 1 }}>
+                    {name}
+                  </Copy>
+                  {time ? (
+                    <Copy muted size={12}>
+                      {time}
+                    </Copy>
+                  ) : null}
+                </View>
+                <Copy size={13} muted={!unread} lines={1}>
+                  {preview}
                 </Copy>
               </View>
-              <ChevronRight size={20} color={UI.tealDarker} />
+              <ChevronRight size={18} color={UI.muted} strokeWidth={2} />
             </View>
           </PressableFeedback>
         );

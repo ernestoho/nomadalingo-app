@@ -136,6 +136,75 @@ export function useMessages(userId?: string, conversationId?: string) {
   });
 }
 
+/**
+ * The newest message in each conversation, for the inbox list.
+ *
+ * A preview is the most the current schema supports: `messages` has no read
+ * flag and `conversations` only keeps `last_message_at`. One small request per
+ * conversation (`limit(1)`) rather than pulling every body with `.in(...)` —
+ * the row only needs the last one, so this stays bounded as threads grow.
+ */
+export type LastMessage = Pick<
+  Message,
+  'conversation_id' | 'body' | 'sender_id' | 'created_at' | 'deleted_at'
+>;
+
+export function useLastMessages(conversationIds: string[]) {
+  const ids = [...conversationIds].sort();
+  return useQuery({
+    queryKey: ['last-messages', ids.join(',')],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const rows = await Promise.all(
+        ids.map(async (conversationId) => {
+          const { data, error } = await supabase
+            .from('messages')
+            .select('conversation_id, body, sender_id, created_at, deleted_at')
+            .eq('conversation_id', conversationId)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .limit(1);
+          throwIfError(error);
+          return data?.[0] ?? null;
+        }),
+      );
+      const byConversation: Record<string, LastMessage> = {};
+      for (const row of rows) {
+        if (row) byConversation[row.conversation_id] = row;
+      }
+      return byConversation;
+    },
+  });
+}
+
+/**
+ * The two numbers the profile can honestly show: meetups this member actually
+ * attended (a check-in row exists) and people they are in a conversation with.
+ * Both read rows the member is already allowed to see, so this needs no new
+ * view and no counting endpoint.
+ */
+export function useMyActivity(userId?: string) {
+  return useQuery({
+    queryKey: ['activity', userId],
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const [attendance, conversations] = await Promise.all([
+        supabase
+          .from('event_attendance')
+          .select('event_id', { count: 'exact', head: true })
+          .eq('user_id', userId!),
+        supabase
+          .from('conversations')
+          .select('id', { count: 'exact', head: true })
+          .or(`participant_low_id.eq.${userId},participant_high_id.eq.${userId}`),
+      ]);
+      throwIfError(attendance.error);
+      throwIfError(conversations.error);
+      return { meetups: attendance.count ?? 0, people: conversations.count ?? 0 };
+    },
+  });
+}
+
 export function useMvpActions() {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries();

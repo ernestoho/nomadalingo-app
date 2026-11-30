@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { router } from 'expo-router';
 import { Settings } from 'lucide-react-native';
 import { Button } from 'heroui-native';
@@ -6,7 +7,7 @@ import { ProfileSummary } from '@/components/ProfileSummary';
 import { StateView } from '@/components/StateView';
 import { UI } from '@/components/Coastal';
 import { useAuth } from '@/lib/auth';
-import { useProfile } from '@/lib/data/mvp';
+import { useMyActivity, useProfile } from '@/lib/data/mvp';
 import { useI18n } from '@/lib/i18n';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 
@@ -15,12 +16,18 @@ export default function ProfileScreen() {
   const { language } = useI18n();
   const es = language === 'es';
   const { data: profile, isLoading, isRefetching, error, refetch } = useProfile(user?.id);
-  useRefreshOnFocus(refetch);
+  const activityQuery = useMyActivity(user?.id);
+  const { refetch: refetchActivity } = activityQuery;
+  const refresh = useCallback(
+    () => Promise.all([refetch(), refetchActivity()]),
+    [refetch, refetchActivity],
+  );
+  useRefreshOnFocus(refresh);
   return (
     <AppScreen
       title={es ? 'Tu perfil' : 'Your profile'}
-      refreshing={isRefetching}
-      onRefresh={() => void refetch()}
+      refreshing={isRefetching || activityQuery.isRefetching}
+      onRefresh={() => void refresh()}
       action={
         <Button
           isIconOnly
@@ -37,7 +44,10 @@ export default function ProfileScreen() {
         <ProfileSummary
           profile={profile}
           language={language}
+          activity={activityQuery.data}
+          email={user?.email}
           onEdit={() => router.push('/settings/edit-profile')}
+          onOpenSettings={() => router.push('/settings')}
         />
       ) : (
         <StateView

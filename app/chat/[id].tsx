@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, View } from 'react-native';
 import { Button, FieldError, Input, Spinner } from 'heroui-native';
 import { randomUUID } from 'expo-crypto';
@@ -21,6 +21,7 @@ import {
 import { useI18n } from '@/lib/i18n';
 import { errorText } from '@/lib/content-policy';
 import { BRAND_FONTS } from '@/lib/brand';
+import { markConversationRead } from '@/lib/read-state';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 
 export default function ChatScreen() {
@@ -42,6 +43,12 @@ export default function ChatScreen() {
   );
   useRefreshOnFocus(refresh);
   const { sendMessage } = useMvpActions();
+  // Opening the thread — and any message that lands while it is open — clears
+  // the inbox's "new" marker for this conversation. It is written to the device,
+  // not the server: see lib/read-state.ts for why.
+  useEffect(() => {
+    if (user && id) void markConversationRead(id);
+  }, [user, id, messageQuery.data?.length]);
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const listRef = useRef<FlatList<Message>>(null);

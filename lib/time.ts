@@ -69,6 +69,32 @@ export function formatCostDop(cost: number | null, language: AppLanguage) {
   }
 }
 
+/**
+ * Chat timestamps read on the member's own clock, not Punta Cana's. A message
+ * is about "when did you write to me", and the chat bubbles already format with
+ * the device locale — this keeps the inbox consistent with the thread.
+ */
+export function messageTimeLabel(iso: string, language: AppLanguage) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfThatDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const daysAgo = Math.round((startOfToday.getTime() - startOfThatDay.getTime()) / 86_400_000);
+  if (daysAgo <= 0) return formatLocal(date, language, { hour: 'numeric', minute: '2-digit' });
+  if (daysAgo === 1) return language === 'es' ? 'Ayer' : 'Yesterday';
+  if (daysAgo < 7) return formatLocal(date, language, { weekday: 'short' });
+  return formatLocal(date, language, { month: 'short', day: 'numeric' });
+}
+
+function formatLocal(date: Date, language: AppLanguage, options: Intl.DateTimeFormatOptions) {
+  try {
+    return new Intl.DateTimeFormat(locale(language), options).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
 export function mapsUrl(input: {
   lat?: number | null;
   lng?: number | null;

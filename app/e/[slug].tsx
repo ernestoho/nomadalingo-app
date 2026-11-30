@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { CalendarDays, CalendarPlus, Clock, MapPin, Sparkles, Users } from 'lucide-react-native';
 
 import { AppScreen } from '@/components/AppScreen';
-import { Action, Copy, Heading, UI } from '@/components/Coastal';
+import { Action, Copy, Heading, Pill, UI } from '@/components/Coastal';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
@@ -45,6 +45,11 @@ export default function PublicEventScreen() {
   // Seeded 1.0 rows can carry an empty description; an empty "El plan" heading
   // reads like a broken page, so the whole block is conditional on real copy.
   const planText = (event ? (es ? event.description_es : event.description_en) : '').trim();
+  const costNote = event
+    ? es
+      ? event.cost_note_es || event.cost_note_en
+      : event.cost_note_en || event.cost_note_es
+    : '';
 
   return (
     <AppScreen>
@@ -127,10 +132,20 @@ export default function PublicEventScreen() {
               {es ? event.title_es : event.title_en}
             </Heading>
 
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Pill label={formatLabel(event.format, language)} />
-              <Pill label={levelLabel(event.level, language)} />
-              <Pill label={formatCostDop(event.cost_dop, language)} />
+            <View style={{ gap: 10 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <Pill onDark label={formatLabel(event.format, language)} />
+                <Pill onDark label={levelLabel(event.level, language)} />
+                <Pill onDark label={formatCostDop(event.cost_dop, language)} />
+              </View>
+              {/* The note belongs to the price. It used to render as the
+                  Capacity section's note, which put "each pays their own"
+                  under "spots left". */}
+              {costNote ? (
+                <Copy light muted size={13}>
+                  {costNote}
+                </Copy>
+              ) : null}
             </View>
 
             <Copy light muted size={13}>
@@ -195,13 +210,6 @@ export default function PublicEventScreen() {
                   : es
                     ? `${seatsLeft} de ${event.capacity} lugares libres`
                     : `${seatsLeft} of ${event.capacity} spots left`
-              }
-              note={
-                event.cost_note_es || event.cost_note_en
-                  ? es
-                    ? event.cost_note_es || event.cost_note_en
-                    : event.cost_note_en || event.cost_note_es
-                  : undefined
               }
             />
           </View>
@@ -304,23 +312,6 @@ export default function PublicEventScreen() {
         </>
       )}
     </AppScreen>
-  );
-}
-
-function Pill({ label }: { label: string }) {
-  return (
-    <View
-      style={{
-        borderRadius: 999,
-        paddingHorizontal: 11,
-        paddingVertical: 5,
-        backgroundColor: 'rgba(255,255,255,0.14)',
-      }}
-    >
-      <Copy size={12} bold light>
-        {label}
-      </Copy>
-    </View>
   );
 }
 
