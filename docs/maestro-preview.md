@@ -202,3 +202,44 @@ reported as such rather than quietly satisfied by a desktop browser.
 | `✗ maestro failed` in `opencode mcp list` | `JAVA_HOME` or the CLI path is wrong — both are absolute in the config |
 | Viewer blank after a config change | the MCP restarted, so the browser is fresh; re-run the flow to navigate |
 | Assertion fails on text that is on screen | the element is flattened into an accessibility label; `inspect_screen` and target the parent, or tap a point |
+
+---
+
+## 9. What the v2 capture runs proved (2026-11-28)
+
+Four runs of `.github/workflows/ios-capture-v2.yml` (iPhone 17 Pro Max, iOS
+26.2, free `macos-latest` runner, ~17–23 min each) settled the questions §7
+left open:
+
+**No local Xcode and no Maestro Cloud are needed.** The EAS simulator build
+installs on the runner's own simulator, Maestro drives it, `simctl` takes the
+pixels. Free runner minutes (the repo is public), no Apple credentials, no
+signing. Maestro Cloud was dropped: it is the only part of this pipeline that
+wanted a paid trial, and it adds nothing the runner does not already do.
+
+**Maestro's text matcher is anchored, not a substring search.** `Próximos`
+does not match `Próximos · 1`; `Próximos.*` does. Text in the middle of a
+merged label needs the leading wildcard too: `.*posición.*`. This cost two
+runs to learn and one more to discover it was the wrong fix entirely, see the
+next point.
+
+**A flattened element hides everything inside it.** `EventCard` is a single
+accessibility element labelled `"<title>, <area>"`. The run-4 hierarchy dump
+shows the state badge (`En lista de espera · posición 1`), the venue line and
+the chips render on screen but are **absent from the accessibility tree** — so
+no text matcher can assert on them, with or without wildcards. The failing
+assertion looked at a screenshot-perfect screen. The fix is to assert on a
+node the tree actually exposes that implies the same fact: the waitlist row
+offers `Salir de la lista` (a confirmed row offers `Cancelar`, a held one
+`Confirmar lugar`), and only in that segment. When an assertion fails on text
+you can see, dump the hierarchy from the run's failure diagnostics before
+changing the matcher again.
+
+**Tab taps can report COMPLETED without navigating.** Observed on two
+different tabs across two runs. Every tab flow now re-taps once when the
+destination is not visible (`runFlow: when: notVisible:`), then asserts.
+
+**A failed flow must fail the run.** Run 1 went green with two screenshots of
+the wrong screen because `play()` only emitted a `::warning`. Failures now
+collect in a file and a final `if: always()` step exits 1 naming them — after
+the artifacts upload, so a red run still carries its evidence.

@@ -255,25 +255,55 @@ jobs:
             echo
           done
 
-      # simctl screenshots are RGBA. The alpha channel is fully opaque, and the
-      # 1.0 set was approved with it, but App Store Connect's rule is "no
-      # transparency" and our own Gate 4 check is `hasAlpha: no`. The round-trip
-      # through BMP drops the channel and is pixel-identical: verified with
-      # PIL ImageChops.difference on the 2026-11-28 set — no differing region.
+      # simctl screenshots are RGBA. The channel is fully opaque and the 1.0 set
+      # was approved with it, but App Store Connect's rule is "no transparency"
+      # and Gate 4 checks `hasAlpha: no`.
+      #
+      # The first attempt round-tripped PNG → BMP → PNG through sips, which is
+      # pixel-identical on macOS 12 but does NOT drop the channel on the newer
+      # runner images — the step reported hasAlpha: yes and still passed, which
+      # is worse than not having it. This version converts with Pillow and then
+      # verifies; if any file still has alpha the step fails.
       - name: Strip the alpha channel from screenshots
         if: always()
         run: |
           set -euo pipefail
+          python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet --user pillow
+          python3 - <<'PY'
+          import glob, sys
+          from PIL import Image, ImageChops
+
+          failed = []
+          for path in sorted(glob.glob("shots/*.png")):
+              before = Image.open(path)
+              before.load()
+              before_rgb = before.convert("RGB")
+              before_rgb.save(path, "PNG", optimize=True)
+              after = Image.open(path)
+              after.load()
+              if after.mode != "RGB":
+                  failed.append(f"{path}: mode {after.mode}")
+                  continue
+              if ImageChops.difference(before_rgb, after).getbbox() is not None:
+                  failed.append(f"{path}: pixels changed")
+                  continue
+              print(f"{path:<24} {after.width}x{after.height} mode={after.mode} pixel-identical")
+
+          if failed:
+              for f in failed:
+                  print(f"::error::{f}")
+              sys.exit(1)
+          PY
+          # Independent check: sips is what the QA gate runs, so ask sips.
           for f in shots/*.png; do
             [ -e "$f" ] || continue
-            sips -s format bmp "$f" --out "$f.bmp" >/dev/null
-            sips -s format png "$f.bmp" --out "$f" >/dev/null
-            rm "$f.bmp"
-          done
-          for f in shots/*.png; do
             printf '%-24s %s\n' "$(basename "$f")" \
               "$(sips -g pixelWidth -g pixelHeight -g hasAlpha "$f" | tail -3 | tr -d '\n' | sed 's/  */ /g')"
           done
+          if sips -g hasAlpha shots/*.png | grep -q "hasAlpha: yes"; then
+            echo "::error::at least one screenshot still carries an alpha channel"
+            exit 1
+          fi
 
       - name: Stop screen recording
         if: always()
