@@ -5,6 +5,8 @@
 #
 #   bash scripts/db-local.sh            # reset + migrate + verify
 #   bash scripts/db-local.sh --keep     # migrate + verify, keep the database
+#   bash scripts/db-local.sh --rollback # migrate, verify, roll back, and prove
+#                                       # the pre-migration shape is restored
 #
 # Requires the postgresql@17 binaries: `brew install postgresql@17`.
 set -euo pipefail
@@ -269,5 +271,24 @@ fi
 
 echo "==> redeem race passed (${REDEEM_A} + ${REDEEM_B} successes)"
 rm -rf "${CLAIM_DIR}" "${REDEEM_DIR}"
+
+# ---------------------------------------------------------------------------
+# Optional: prove the way back.
+#
+# The migrations are additive, and that claim is only worth something if the
+# rollback is exercised rather than described. Reverse order, then assert the
+# 1.0 shape is back -- including the read policy that shipped with it.
+# ---------------------------------------------------------------------------
+
+if [ "${1:-}" = "--rollback" ]; then
+  echo "==> rollback: applying down migrations (reverse order)"
+  for down in $(ls -r "${ROOT}"/supabase/rollback/*.down.sql); do
+    echo "  $(basename "$down")"
+    psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "$down"
+  done
+
+  echo "==> rollback: verifying the pre-migration shape"
+  psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-rollback.sql"
+fi
 
 echo "==> all local checks passed"

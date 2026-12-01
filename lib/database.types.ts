@@ -361,14 +361,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "adult_confirmed_at": string | null,"bio": string,"comfort_level": Database["public"]['Enums']["practice_comfort"],"created_at": string,"display_name": string,"home_area": string,"id": string,"learning_languages": (string)[],"learning_level": Database["public"]['Enums']["language_level"],"locale": string,"onboarding_completed_at": string | null,"role": Database["public"]['Enums']["profile_role"],"spoken_languages": (string)[],"suspended_until": string | null,"suspension_reason": string,"updated_at": string
+                    "adult_confirmed_at": string | null,"avatar_path": string | null,"bio": string,"comfort_level": Database["public"]['Enums']["practice_comfort"],"created_at": string,"display_name": string,"home_area": string,"id": string,"learning_languages": (string)[],"learning_level": Database["public"]['Enums']["language_level"],"locale": string,"onboarding_completed_at": string | null,"role": Database["public"]['Enums']["profile_role"],"spoken_languages": (string)[],"suspended_until": string | null,"suspension_reason": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "adult_confirmed_at"?: string | null,"bio"?: string,"comfort_level"?: Database["public"]['Enums']["practice_comfort"],"created_at"?: string,"display_name"?: string,"home_area"?: string,"id": string,"learning_languages"?: (string)[],"learning_level"?: Database["public"]['Enums']["language_level"],"locale"?: string,"onboarding_completed_at"?: string | null,"role"?: Database["public"]['Enums']["profile_role"],"spoken_languages"?: (string)[],"suspended_until"?: string | null,"suspension_reason"?: string,"updated_at"?: string
+                    "adult_confirmed_at"?: string | null,"avatar_path"?: string | null,"bio"?: string,"comfort_level"?: Database["public"]['Enums']["practice_comfort"],"created_at"?: string,"display_name"?: string,"home_area"?: string,"id": string,"learning_languages"?: (string)[],"learning_level"?: Database["public"]['Enums']["language_level"],"locale"?: string,"onboarding_completed_at"?: string | null,"role"?: Database["public"]['Enums']["profile_role"],"spoken_languages"?: (string)[],"suspended_until"?: string | null,"suspension_reason"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "adult_confirmed_at"?: string | null,"bio"?: string,"comfort_level"?: Database["public"]['Enums']["practice_comfort"],"created_at"?: string,"display_name"?: string,"home_area"?: string,"id"?: string,"learning_languages"?: (string)[],"learning_level"?: Database["public"]['Enums']["language_level"],"locale"?: string,"onboarding_completed_at"?: string | null,"role"?: Database["public"]['Enums']["profile_role"],"spoken_languages"?: (string)[],"suspended_until"?: string | null,"suspension_reason"?: string,"updated_at"?: string
+                    "adult_confirmed_at"?: string | null,"avatar_path"?: string | null,"bio"?: string,"comfort_level"?: Database["public"]['Enums']["practice_comfort"],"created_at"?: string,"display_name"?: string,"home_area"?: string,"id"?: string,"learning_languages"?: (string)[],"learning_level"?: Database["public"]['Enums']["language_level"],"locale"?: string,"onboarding_completed_at"?: string | null,"role"?: Database["public"]['Enums']["profile_role"],"spoken_languages"?: (string)[],"suspended_until"?: string | null,"suspension_reason"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -445,14 +445,14 @@ isOneToOne: false
                   ]
                 },"venues": {
                   Row: {
-                    "accessibility_notes_en": string,"accessibility_notes_es": string,"address": string,"area": string,"created_at": string,"created_by": string | null,"entry_notes_en": string,"entry_notes_es": string,"id": string,"lat": number | null,"lng": number | null,"name": string,"parking_notes_en": string,"parking_notes_es": string,"updated_at": string
+                    "accessibility_notes_en": string,"accessibility_notes_es": string,"address": string,"area": string,"created_at": string,"created_by": string | null,"entry_notes_en": string,"entry_notes_es": string,"id": string,"lat": number | null,"lng": number | null,"name": string,"parking_notes_en": string,"parking_notes_es": string,"updated_at": string,"kind": Database["public"]['Enums']["venue_kind"],"published": boolean,"sponsored": boolean,"perk_es": string,"perk_en": string,"terms_es": string,"terms_en": string,"sponsor_approved_at": string | null,"sponsor_approved_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accessibility_notes_en"?: string,"accessibility_notes_es"?: string,"address"?: string,"area"?: string,"created_at"?: string,"created_by"?: string | null,"entry_notes_en"?: string,"entry_notes_es"?: string,"id"?: string,"lat"?: number | null,"lng"?: number | null,"name": string,"parking_notes_en"?: string,"parking_notes_es"?: string,"updated_at"?: string
+                    "accessibility_notes_en"?: string,"accessibility_notes_es"?: string,"address"?: string,"area"?: string,"created_at"?: string,"created_by"?: string | null,"entry_notes_en"?: string,"entry_notes_es"?: string,"id"?: string,"lat"?: number | null,"lng"?: number | null,"name": string,"parking_notes_en"?: string,"parking_notes_es"?: string,"updated_at"?: string,"kind"?: Database["public"]['Enums']["venue_kind"],"published"?: boolean,"sponsored"?: boolean,"perk_es"?: string,"perk_en"?: string,"terms_es"?: string,"terms_en"?: string,"sponsor_approved_at"?: string | null,"sponsor_approved_by"?: string | null
                   }
                   Update: {
-                    "accessibility_notes_en"?: string,"accessibility_notes_es"?: string,"address"?: string,"area"?: string,"created_at"?: string,"created_by"?: string | null,"entry_notes_en"?: string,"entry_notes_es"?: string,"id"?: string,"lat"?: number | null,"lng"?: number | null,"name"?: string,"parking_notes_en"?: string,"parking_notes_es"?: string,"updated_at"?: string
+                    "accessibility_notes_en"?: string,"accessibility_notes_es"?: string,"address"?: string,"area"?: string,"created_at"?: string,"created_by"?: string | null,"entry_notes_en"?: string,"entry_notes_es"?: string,"id"?: string,"lat"?: number | null,"lng"?: number | null,"name"?: string,"parking_notes_en"?: string,"parking_notes_es"?: string,"updated_at"?: string,"kind"?: Database["public"]['Enums']["venue_kind"],"published"?: boolean,"sponsored"?: boolean,"perk_es"?: string,"perk_en"?: string,"terms_es"?: string,"terms_en"?: string,"sponsor_approved_at"?: string | null,"sponsor_approved_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -463,14 +463,77 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"venue_claims": {
+                  Row: {
+                    "claimed_at": string,"code": string,"id": string,"redeemed_at": string | null,"redeemed_by": string | null,"user_id": string,"venue_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "claimed_at"?: string,"code": string,"id"?: string,"redeemed_at"?: string | null,"redeemed_by"?: string | null,"user_id": string,"venue_id": string
+                  }
+                  Update: {
+                    "claimed_at"?: string,"code"?: string,"id"?: string,"redeemed_at"?: string | null,"redeemed_by"?: string | null,"user_id"?: string,"venue_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "venue_claims_redeemed_by_fkey"
+      columns: ["redeemed_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "venue_claims_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "venue_claims_venue_id_fkey"
+      columns: ["venue_id"]
+isOneToOne: false
+      referencedRelation: "venues"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
-            [_ in never]: never
+            "venue_offer_claims": {
+              Row: {
+                "claimed_at": string | null,"code": string | null,"id": string | null,"member_name": string | null,"redeemed_at": string | null,"redeemed_by": string | null,"user_id": string | null,"venue_id": string | null,"venue_name": string | null
+              }
+              Relationships: [
+                {
+      foreignKeyName: "venue_claims_redeemed_by_fkey"
+      columns: ["redeemed_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "venue_claims_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "venue_claims_venue_id_fkey"
+      columns: ["venue_id"]
+isOneToOne: false
+      referencedRelation: "venues"
+      referencedColumns: ["id"]
+    }
+              ]
+            }
           }
           Functions: {
             "accept_chat_request":
 { Args: { "target_request_id": string }; Returns: string
+                           },
+"claim_venue_perk":
+{ Args: { "target_venue": string }; Returns: { "code": string,"redeemed_at": string | null }[]
+                           },
+"redeem_venue_perk":
+{ Args: { "target_code": string }; Returns: { "member_name": string,"redeemed_at": string,"venue_name": string }[]
                            },
 "announce_to_event":
 { Args: { "body_en": string,"body_es": string,"target_event_id": string,"title_en": string,"title_es": string }; Returns: number
@@ -658,7 +721,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "attendance_method": "host"|"self"|"walk_in","chat_request_status": "pending"|"accepted"|"declined"|"cancelled","event_format": "language_exchange"|"cowork"|"networking"|"social"|"outdoor"|"workshop"|"other","event_level": "all_levels"|"beginner"|"intermediate"|"advanced","event_visibility": "public"|"unlisted"|"invite_only","language_level": "beginner"|"intermediate"|"advanced","notification_kind": "rsvp_confirmed"|"waitlist_joined"|"waitlist_promoted"|"waitlist_expired"|"event_reminder"|"event_updated"|"event_cancelled"|"introduction"|"event_announcement","notification_state": "pending"|"sent"|"failed"|"skipped","practice_comfort": "first_time"|"some_experience"|"confident","profile_role": "member"|"admin","report_reason": "harassment"|"spam"|"hate"|"sexual_content"|"impersonation"|"other","report_status": "open"|"reviewing"|"resolved"|"dismissed","staff_role": "owner"|"organizer"|"host"|"moderator"
+            "attendance_method": "host"|"self"|"walk_in","chat_request_status": "pending"|"accepted"|"declined"|"cancelled","event_format": "language_exchange"|"cowork"|"networking"|"social"|"outdoor"|"workshop"|"other","event_level": "all_levels"|"beginner"|"intermediate"|"advanced","event_visibility": "public"|"unlisted"|"invite_only","language_level": "beginner"|"intermediate"|"advanced","notification_kind": "rsvp_confirmed"|"waitlist_joined"|"waitlist_promoted"|"waitlist_expired"|"event_reminder"|"event_updated"|"event_cancelled"|"introduction"|"event_announcement","notification_state": "pending"|"sent"|"failed"|"skipped","practice_comfort": "first_time"|"some_experience"|"confident","profile_role": "member"|"admin","report_reason": "harassment"|"spam"|"hate"|"sexual_content"|"impersonation"|"other","report_status": "open"|"reviewing"|"resolved"|"dismissed","staff_role": "owner"|"organizer"|"host"|"moderator","venue_kind": "cowork"|"network"|"social"
           }
           CompositeTypes: {
             [_ in never]: never
