@@ -69,8 +69,11 @@ for migration in "${ROOT}"/supabase/migrations/*.sql; do
   psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "$migration"
 done
 
-echo "==> verify"
+echo "==> verify meetups"
 psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-meetups.sql"
+
+echo "==> verify venues, sponsors and photos"
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-venues.sql"
 
 # ---------------------------------------------------------------------------
 # Case 1 — two members competing for the final seat, in two real sessions.
@@ -169,5 +172,102 @@ fi
 
 echo "==> dispatch race passed (worker-1=${W1_OUT}, worker-2=${W2_OUT})"
 rm -rf "${DISPATCH_DIR}"
+
+# ---------------------------------------------------------------------------
+# Case 6 — one member taps "get my code" twice at once.
+#
+# Both sessions pass the "do I have a claim?" read before either writes, so the
+# uniqueness constraint is the only thing standing between one offer and two
+# codes. Expected: one row, and both callers see the same code.
+# ---------------------------------------------------------------------------
+
+CARLA='77777777-7777-7777-7777-777777777777'
+SPONSOR_VENUE='dddddddd-0000-0000-0000-000000000001'
+CLAIM_DIR="$(mktemp -d)"
+
+claim_perk() {
+  # Only a line that looks like a code counts; an error leaves psql's own
+  # output behind and must not be mistaken for a second, matching code.
+  psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -A -t \
+    -c "select set_config('request.jwt.claims', '{\"sub\":\"${CARLA}\",\"role\":\"authenticated\"}', false);" \
+    -c "select code from public.claim_venue_perk('${SPONSOR_VENUE}');" 2>/dev/null \
+    | grep -E '^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$' | tail -1
+}
+
+echo "==> race: two claims, one member"
+claim_perk > "${CLAIM_DIR}/a.out" 2>&1 &
+CLAIM_A_PID=$!
+claim_perk > "${CLAIM_DIR}/b.out" 2>&1 &
+CLAIM_B_PID=$!
+wait "$CLAIM_A_PID" || true
+wait "$CLAIM_B_PID" || true
+
+CLAIM_A="$(tail -1 "${CLAIM_DIR}/a.out")"
+CLAIM_B="$(tail -1 "${CLAIM_DIR}/b.out")"
+
+if [ -z "$CLAIM_A" ] || [ "$CLAIM_A" != "$CLAIM_B" ]; then
+  echo "CLAIM RACE FAILED: a='${CLAIM_A}' b='${CLAIM_B}'" >&2
+  exit 1
+fi
+
+CLAIM_ROWS="$(psql -d "$DB_NAME" -A -t -c "
+  select count(*) from public.venue_claims
+   where venue_id = '${SPONSOR_VENUE}' and user_id = '${CARLA}';")"
+
+if [ "$CLAIM_ROWS" -ne 1 ]; then
+  echo "CLAIM RACE FAILED: ${CLAIM_ROWS} claims for one member" >&2
+  exit 1
+fi
+
+echo "==> claim race passed (one code: ${CLAIM_A})"
+
+# ---------------------------------------------------------------------------
+# Case 7 — two staff members redeem the same code at the same counter.
+#
+# A read-then-write would report success twice and hand out the perk twice.
+# Expected: exactly one success; the other must fail.
+# ---------------------------------------------------------------------------
+
+OWNER='11111111-1111-1111-1111-111111111111'
+REDEEM_DIR="$(mktemp -d)"
+
+redeem_code() {
+  # Success is the exit status, not the text: a failed redeem prints an error
+  # and an empty result, and treating that as a value is how the first version
+  # of this test reported 32 "successes".
+  if psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -A -t \
+    -c "select set_config('request.jwt.claims', '{\"sub\":\"${OWNER}\",\"role\":\"authenticated\"}', false);" \
+    -c "select 1 from public.redeem_venue_perk('${CLAIM_A}');" >/dev/null 2>&1; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+echo "==> race: two staff, one code"
+redeem_code > "${REDEEM_DIR}/a.out" 2>&1 &
+REDEEM_A_PID=$!
+redeem_code > "${REDEEM_DIR}/b.out" 2>&1 &
+REDEEM_B_PID=$!
+wait "$REDEEM_A_PID" || true
+wait "$REDEEM_B_PID" || true
+
+REDEEM_A="$(tail -1 "${REDEEM_DIR}/a.out" | tr -dc '0-9')"
+REDEEM_B="$(tail -1 "${REDEEM_DIR}/b.out" | tr -dc '0-9')"
+
+if [ "$(( ${REDEEM_A:-0} + ${REDEEM_B:-0} ))" -ne 1 ]; then
+  echo "REDEEM RACE FAILED: success counts ${REDEEM_A:-0} + ${REDEEM_B:-0}, expected 1" >&2
+  exit 1
+fi
+
+if [ "$(psql -d "$DB_NAME" -A -t -c "
+      select count(*) from public.venue_claims
+       where code = '${CLAIM_A}' and redeemed_at is not null;")" -ne 1 ]; then
+  echo "REDEEM RACE FAILED: the claim was not stamped exactly once" >&2
+  exit 1
+fi
+
+echo "==> redeem race passed (${REDEEM_A} + ${REDEEM_B} successes)"
+rm -rf "${CLAIM_DIR}" "${REDEEM_DIR}"
 
 echo "==> all local checks passed"
