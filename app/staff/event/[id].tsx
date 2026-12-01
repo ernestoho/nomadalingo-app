@@ -6,10 +6,12 @@ import {
   CalendarClock,
   CheckCircle2,
   ExternalLink,
+  MapPin,
   Minus,
   Plus,
   RotateCcw,
   Search,
+  Trash2,
   UserPlus,
   XCircle,
 } from 'lucide-react-native';
@@ -28,6 +30,10 @@ import {
   useStaffSeries,
   type RosterRow,
 } from '@/lib/data/staff';
+import {
+  useStaffVenueActions,
+  useStaffVenueDirectory,
+} from '@/lib/data/staff-venues';
 import { useI18n } from '@/lib/i18n';
 import { comfortLabel, formatLabel, languagesLabel, meetupErrorLabel } from '@/lib/labels';
 import {
@@ -282,11 +288,25 @@ export default function StaffEventScreen() {
 
           <ReschedulePanel eventId={data.id} startsAt={data.starts_at} endsAt={data.ends_at} />
 
+          <VenueLinkPanel
+            eventId={data.id}
+            currentVenueId={data.venue_id}
+            eventPublished={data.published && !cancelled}
+          />
+
           <CancelPanel
             eventId={data.id}
             canceled={cancelled}
             rsvpCount={data.rsvp_count}
           />
+
+          {cancelled ? null : (
+            <DeletePanel
+              eventId={data.id}
+              rsvpCount={data.rsvp_count}
+              onDeleted={() => router.replace('/staff/events')}
+            />
+          )}
         </>
       )}
 
@@ -459,6 +479,189 @@ function ReschedulePanel({
           />
         </View>
       </Panel>
+    </View>
+  );
+}
+
+function VenueLinkPanel({
+  eventId,
+  currentVenueId,
+  eventPublished,
+}: {
+  eventId: string;
+  currentVenueId: string | null;
+  eventPublished: boolean;
+}) {
+  const { language } = useI18n();
+  const es = language === 'es';
+  const directory = useStaffVenueDirectory();
+  const { linkEvent } = useStaffVenueActions();
+  const venues = directory.data ?? [];
+  const blocked = venues.filter((venue) => eventPublished && !venue.published);
+
+  return (
+    <View style={{ gap: 12 }}>
+      <SectionHeading title={es ? 'Lugar del encuentro' : 'Meetup venue'} />
+      <Panel>
+        <Copy size={12.5} muted>
+          {es
+            ? 'Vincular el encuentro a un lugar hace que aparezca en su página, con dirección y cómo llegar. Un encuentro publicado no puede apuntar a un lugar oculto: los miembros no verían el lugar.'
+            : 'Linking the meetup to a venue puts it on that venue’s page, with the address and directions. A published meetup cannot point at a hidden venue: members would not see the venue at all.'}
+        </Copy>
+
+        {directory.isLoading ? (
+          <StateView loading message={es ? 'Cargando los lugares…' : 'Loading the venues…'} />
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <VenueChoice
+              label={es ? 'Sin lugar' : 'No venue'}
+              active={!currentVenueId}
+              disabled={linkEvent.isPending}
+              onPress={() => linkEvent.mutate({ eventId, venueId: null })}
+            />
+            {venues.map((venue) => {
+              const disabled = linkEvent.isPending || (eventPublished && !venue.published);
+              return (
+                <VenueChoice
+                  key={venue.id}
+                  label={`${venue.name}${venue.published ? '' : es ? ' · oculto' : ' · hidden'}`}
+                  hint={venue.area}
+                  active={currentVenueId === venue.id}
+                  disabled={disabled}
+                  onPress={() => linkEvent.mutate({ eventId, venueId: venue.id })}
+                />
+              );
+            })}
+          </View>
+        )}
+
+        {blocked.length > 0 ? (
+          <Copy size={12} style={{ color: '#8A5A19' }}>
+            {es
+              ? `${blocked.length} lugar(es) oculto(s) no se pueden elegir mientras el encuentro esté publicado. Publica el lugar primero.`
+              : `${blocked.length} hidden venue(s) cannot be chosen while the meetup is published. Publish the venue first.`}
+          </Copy>
+        ) : null}
+
+        {linkEvent.error ? (
+          <Copy size={12.5} style={{ color: UI.danger }}>
+            {meetupErrorLabel(linkEvent.error.message, language)}
+          </Copy>
+        ) : null}
+      </Panel>
+    </View>
+  );
+}
+
+function VenueChoice({
+  label,
+  hint,
+  active,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  hint?: string;
+  active: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active, disabled }}
+      onPress={onPress}
+      disabled={disabled}
+      style={{
+        minHeight: 44,
+        justifyContent: 'center',
+        gap: 1,
+        paddingHorizontal: 14,
+        paddingVertical: 9,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: active ? UI.tealDarker : UI.border,
+        backgroundColor: active ? UI.tealDarker : UI.surface,
+        opacity: disabled ? 0.45 : 1,
+      }}
+    >
+      <Copy size={13} bold style={{ color: active ? UI.onDark : UI.ink }}>
+        {label}
+      </Copy>
+      {hint ? (
+        <Copy size={11} style={{ color: active ? UI.onDark : UI.muted, opacity: active ? 0.8 : 1 }}>
+          {hint}
+        </Copy>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function DeletePanel({
+  eventId,
+  rsvpCount,
+  onDeleted,
+}: {
+  eventId: string;
+  rsvpCount: number;
+  onDeleted: () => void;
+}) {
+  const { language } = useI18n();
+  const es = language === 'es';
+  const { deleteEvent } = useStaffVenueActions();
+  const [confirming, setConfirming] = useState(false);
+  const blocked = rsvpCount > 0;
+
+  return (
+    <View style={{ gap: 12 }}>
+      <SectionHeading title={es ? 'Eliminar' : 'Delete'} />
+      <Panel>
+        <Copy size={12.5} muted>
+          {blocked
+            ? es
+              ? `Este encuentro tiene ${rsvpCount} reserva(s). Eliminarlo las borraría sin avisar a nadie, así que está bloqueado: cancélalo arriba, y los miembros reciben el aviso.`
+              : `This meetup has ${rsvpCount} reservation(s). Deleting it would erase them with no notice to anyone, so it is blocked: cancel it above and members are told.`
+            : es
+              ? 'Eliminar borra el encuentro definitivamente. Un borrador vacío o un encuentro que nadie reservó se limpia así; uno con reservas se cancela.'
+              : 'Deleting removes the meetup for good. An empty draft, or a meetup nobody reserved, is cleaned up this way; one with reservations is cancelled instead.'}
+        </Copy>
+        {deleteEvent.error ? (
+          <Copy size={12.5} style={{ color: UI.danger }}>
+            {meetupErrorLabel(deleteEvent.error.message, language)}
+          </Copy>
+        ) : null}
+        <View>
+          <Action
+            compact
+            danger
+            icon={Trash2}
+            disabled={blocked}
+            label={es ? 'Eliminar el encuentro' : 'Delete the meetup'}
+            onPress={() => setConfirming(true)}
+          />
+        </View>
+      </Panel>
+      <ConfirmAction
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        pending={deleteEvent.isPending}
+        title={es ? '¿Eliminar este encuentro?' : 'Delete this meetup?'}
+        message={
+          es
+            ? 'Se borra la fila y todo lo que cuelga de ella: lista de espera, asistencia, personal asignado y notificaciones en cola. Esto no se puede deshacer.'
+            : 'The row and everything hanging off it are removed: waitlist, attendance, assigned staff and queued notifications. This cannot be undone.'
+        }
+        confirmLabel={es ? 'Sí, eliminar' : 'Yes, delete'}
+        cancelLabel={es ? 'Mantenerlo' : 'Keep it'}
+        onConfirm={() =>
+          deleteEvent.mutate(eventId, {
+            onSuccess: () => {
+              setConfirming(false);
+              onDeleted();
+            },
+          })
+        }
+      />
     </View>
   );
 }

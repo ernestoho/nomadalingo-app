@@ -275,4 +275,97 @@ $$;
 
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- 7 — linking a venue, and deleting a meetup
+--
+-- Both are staff RPCs because the table policies are admin-only. The rules
+-- worth asserting are the two refusals: a published meetup cannot point at an
+-- unpublished venue, and a meetup with reservations cannot be deleted.
+-- ---------------------------------------------------------------------------
+
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
+set role authenticated;
+
+do $$
+declare
+  refused boolean := false;
+begin
+  -- A published meetup must not be linked to a venue members cannot see.
+  begin
+    perform public.set_event_venue(
+      'cccccccc-0000-0000-0000-000000000001',
+      'dddddddd-0000-0000-0000-000000000002'
+    );
+  exception
+    when invalid_parameter_value then refused := true;
+  end;
+
+  if not refused then
+    raise exception 'FAIL: a published meetup was linked to an unpublished venue';
+  end if;
+
+  -- A published venue is fine, and the link is written.
+  perform public.set_event_venue(
+    'cccccccc-0000-0000-0000-000000000001',
+    'dddddddd-0000-0000-0000-000000000001'
+  );
+
+  if (select venue_id from public.events where id = 'cccccccc-0000-0000-0000-000000000001')
+     is distinct from 'dddddddd-0000-0000-0000-000000000001' then
+    raise exception 'FAIL: set_event_venue did not write the venue';
+  end if;
+end
+$$;
+
+do $$
+declare
+  busy uuid;
+  refused boolean := false;
+begin
+  select event_id into busy from public.event_rsvps limit 1;
+
+  if busy is not null then
+    begin
+      perform public.delete_event(busy);
+    exception
+      when raise_exception then refused := true;
+    end;
+
+    if not refused then
+      raise exception 'FAIL: a meetup with reservations was deleted';
+    end if;
+  end if;
+
+  -- An empty draft is a mistake being cleaned up, and that is allowed.
+  perform public.delete_event('cccccccc-0000-0000-0000-000000000005');
+
+  if exists (select 1 from public.events where id = 'cccccccc-0000-0000-0000-000000000005') then
+    raise exception 'FAIL: delete_event left the draft behind';
+  end if;
+end
+$$;
+
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"66666666-6666-6666-6666-666666666666","role":"authenticated"}', false);
+set role authenticated;
+
+do $$
+declare
+  refused boolean := false;
+begin
+  begin
+    perform public.delete_event('cccccccc-0000-0000-0000-000000000001');
+  exception
+    when insufficient_privilege then refused := true;
+  end;
+
+  if not refused then
+    raise exception 'FAIL: a member deleted a meetup';
+  end if;
+end
+$$;
+
+reset role;
+
 select 'verify-venues: all assertions passed' as result;

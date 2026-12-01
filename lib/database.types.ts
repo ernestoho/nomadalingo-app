@@ -535,6 +535,12 @@ isOneToOne: false
 "redeem_venue_perk":
 { Args: { "target_code": string }; Returns: { "member_name": string,"redeemed_at": string,"venue_name": string }[]
                            },
+"delete_event":
+{ Args: { "target_event_id": string }; Returns: undefined
+                           },
+"set_event_venue":
+{ Args: { "target_event_id": string,"target_venue_id": string | null }; Returns: undefined
+                           },
 "announce_to_event":
 { Args: { "body_en": string,"body_es": string,"target_event_id": string,"title_en": string,"title_es": string }; Returns: number
                            },

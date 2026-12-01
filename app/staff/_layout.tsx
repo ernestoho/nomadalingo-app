@@ -12,6 +12,7 @@ import {
   CalendarDays,
   Compass,
   Flag,
+  MapPin,
   Megaphone,
   ShieldCheck,
   Users,
@@ -32,6 +33,7 @@ import { BRAND_FONTS } from '@/lib/brand';
 type StaffRoute =
   | '/staff'
   | '/staff/events'
+  | '/staff/venues'
   | '/staff/attendees'
   | '/staff/communications'
   | '/staff/moderation'
@@ -41,7 +43,8 @@ type NavItem = { href: StaffRoute; labelEs: string; labelEn: string; icon: Lucid
 
 const NAV: NavItem[] = [
   { href: '/staff', labelEs: 'Resumen', labelEn: 'Overview', icon: Compass },
-  { href: '/staff/events', labelEs: 'Eventos y lugares', labelEn: 'Events & venues', icon: CalendarDays },
+  { href: '/staff/events', labelEs: 'Eventos', labelEn: 'Events', icon: CalendarDays },
+  { href: '/staff/venues', labelEs: 'Lugares y socios', labelEn: 'Venues & partners', icon: MapPin },
   { href: '/staff/attendees', labelEs: 'Asistentes', labelEn: 'Attendees', icon: Users },
   { href: '/staff/communications', labelEs: 'Comunicaciones', labelEn: 'Communications', icon: Megaphone },
   { href: '/staff/moderation', labelEs: 'Miembros y moderación', labelEn: 'Members & moderation', icon: Flag },
