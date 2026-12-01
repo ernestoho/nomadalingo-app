@@ -75,6 +75,25 @@ export default function VenueDetailScreen() {
 
   const offer = hasLiveOffer(venue);
 
+  const directions = (
+    <Action
+      secondary
+      compact
+      icon={MapPin}
+      label={es ? 'Cómo llegar' : 'Directions'}
+      onPress={() =>
+        void Linking.openURL(
+          mapsUrl({
+            lat: venue.lat,
+            lng: venue.lng,
+            name: venue.name,
+            area: venue.area,
+          }),
+        )
+      }
+    />
+  );
+
   return (
     <AppScreen>
       <RouteHeader
@@ -93,33 +112,32 @@ export default function VenueDetailScreen() {
         {offer ? <Pill label={es ? 'Socio del club' : 'Club partner'} /> : null}
       </View>
 
-      <Panel>
-        <View style={{ gap: 10 }}>
-          <Copy bold size={13} style={{ color: UI.tealDarker }}>
-            {es ? 'Dónde' : 'Where'}
-          </Copy>
-          <Copy size={16}>{venue.address || venue.name}</Copy>
+      {venue.address ? (
+        <Panel>
+          <View style={{ gap: 10 }}>
+            <Copy bold size={13} style={{ color: UI.tealDarker }}>
+              {es ? 'Dónde' : 'Where'}
+            </Copy>
+            <Copy size={16}>{venue.address}</Copy>
+            <Copy muted size={13}>
+              {venue.area}
+            </Copy>
+          </View>
+          {directions}
+        </Panel>
+      ) : (
+        // Most of the club's venues are a landmark, not a postal address. The
+        // name and area are already the header, so a panel repeating them is
+        // three lines of the same thing before the button that matters.
+        <Panel>
           <Copy muted size={13}>
-            {venue.area}
+            {es
+              ? 'Punto de encuentro en el mapa. El nombre y la zona son lo que verás al llegar.'
+              : 'Find the spot on the map. The name and area are what you look for on arrival.'}
           </Copy>
-        </View>
-        <Action
-          secondary
-          compact
-          icon={MapPin}
-          label={es ? 'Cómo llegar' : 'Directions'}
-          onPress={() =>
-            void Linking.openURL(
-              mapsUrl({
-                lat: venue.lat,
-                lng: venue.lng,
-                name: venue.name,
-                area: venue.area,
-              }),
-            )
-          }
-        />
-      </Panel>
+          {directions}
+        </Panel>
+      )}
 
       {offer ? (
         <Panel navy>
