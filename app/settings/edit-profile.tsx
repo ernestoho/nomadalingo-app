@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, FieldError, Input, Label, TextArea, TextField } from 'heroui-native';
-import { Check, Save } from 'lucide-react-native';
+import { Camera, Check, Save, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { AppScreen } from '@/components/AppScreen';
 import { Action, Copy, Heading, ProfileAvatar, UI } from '@/components/Coastal';
@@ -9,6 +9,7 @@ import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
 import { useMvpActions, useProfile } from '@/lib/data/mvp';
+import { launchPicker, useAvatarUrl, useProfilePhotoActions } from '@/lib/data/profile-photo';
 import type { Enums } from '@/lib/database.types';
 import { useI18n } from '@/lib/i18n';
 import { errorText } from '@/lib/content-policy';
@@ -25,7 +26,33 @@ export default function EditProfileScreen() {
   const [bio, setBio] = useState('');
   const [comfort, setComfort] = useState<Enums<'practice_comfort'>>('some_experience');
   const [error, setError] = useState('');
+  const [photoError, setPhotoError] = useState('');
   const [saved, setSaved] = useState(false);
+  const { data: avatarUrl } = useAvatarUrl(user?.id);
+  const photoActions = useProfilePhotoActions(user?.id);
+  const photoBusy = photoActions.upload.isPending || photoActions.remove.isPending;
+
+  const pickPhoto = async () => {
+    setPhotoError('');
+    try {
+      const result = await launchPicker();
+      if (result.canceled) return;
+      const uri = result.assets[0]?.uri;
+      if (!uri) return;
+      await photoActions.upload.mutateAsync(uri);
+    } catch (cause) {
+      setPhotoError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoError('');
+    try {
+      await photoActions.remove.mutateAsync();
+    } catch (cause) {
+      setPhotoError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
   useEffect(() => {
     if (profile) {
       setName(profile.display_name);
@@ -83,7 +110,47 @@ export default function EditProfileScreen() {
       ) : (
         <>
           <View style={{ alignItems: 'center', gap: 18, paddingVertical: 12 }}>
-            <ProfileAvatar name={name || 'Nómada'} id={profile.id} size={96} />
+            <ProfileAvatar
+              name={name || 'Nómada'}
+              id={profile.id}
+              size={96}
+              photoUrl={avatarUrl}
+            />
+            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Action
+                secondary
+                compact
+                icon={Camera}
+                label={
+                  photoBusy
+                    ? es
+                      ? 'Guardando…'
+                      : 'Saving…'
+                    : avatarUrl
+                      ? es
+                        ? 'Cambiar foto'
+                        : 'Change photo'
+                      : es
+                        ? 'Añadir foto'
+                        : 'Add photo'
+                }
+                onPress={() => void pickPhoto()}
+              />
+              {avatarUrl ? (
+                <Action
+                  ghost
+                  compact
+                  icon={Trash2}
+                  label={es ? 'Quitar' : 'Remove'}
+                  onPress={() => void removePhoto()}
+                />
+              ) : null}
+            </View>
+            {photoError ? (
+              <Copy size={13} style={{ color: UI.danger, textAlign: 'center' }}>
+                {photoError}
+              </Copy>
+            ) : null}
             <Heading size={28}>{es ? 'Así te conocerán.' : 'Make an introduction.'}</Heading>
           </View>
           <TextField>

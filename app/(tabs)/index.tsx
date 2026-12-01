@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { CalendarDays } from 'lucide-react-native';
+import { PressableFeedback } from 'heroui-native';
+import { CalendarDays, ChevronRight, MapPin } from 'lucide-react-native';
+import { router } from 'expo-router';
 
 import { AppScreen } from '@/components/AppScreen';
-import { Copy, ScreenHeading, UI } from '@/components/Coastal';
+import { Copy, Heading, Panel, ScreenHeading, UI } from '@/components/Coastal';
 import { EventCard } from '@/components/EventCard';
 import { EventFilters, filtersFromState, type FilterState } from '@/components/EventFilters';
 import { LanguageToggle } from '@/components/LanguageToggle';
@@ -38,6 +40,34 @@ export default function ExploreScreen() {
       }
     >
       <ScreenHeading title={es ? 'Esta semana\nen Punta Cana' : 'This week\nin Punta Cana'} />
+
+      {/* The venues are the club's reason to exist offline, so they get a card
+          above the filters rather than a row at the bottom of the profile. */}
+      <PressableFeedback
+        onPress={() => router.push('/venues')}
+        accessibilityRole="button"
+        accessibilityLabel={es ? 'Lugares del club' : 'Club venues'}
+      >
+        <Panel navy>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <MapPin size={26} color={UI.gold} strokeWidth={2} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Copy bold size={11} light style={{ color: UI.gold, letterSpacing: 0.8 }}>
+                {es ? 'LUGARES' : 'VENUES'}
+              </Copy>
+              <Heading size={20} light>
+                {es ? 'Dónde nos vemos' : 'Where we meet'}
+              </Heading>
+              <Copy light size={13} style={{ opacity: 0.78 }}>
+                {es
+                  ? 'Coworking, networking y planes sociales'
+                  : 'Coworking, networking and social spots'}
+              </Copy>
+            </View>
+            <ChevronRight size={20} color="#FFFFFF" strokeWidth={2} />
+          </View>
+        </Panel>
+      </PressableFeedback>
 
       <EventFilters value={filters} onChange={setFilters} language={language} />
 

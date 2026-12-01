@@ -180,10 +180,13 @@ export function ProfileAvatar({
   name,
   id = '',
   size = 60,
+  photoUrl,
 }: {
   name: string;
   id?: string;
   size?: number;
+  /** A signed URL from `useAvatarUrl`. Absent means initials, as before. */
+  photoUrl?: string | null;
 }) {
   const index =
     Array.from(id || name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % avatarColors.length;
@@ -205,6 +208,7 @@ export function ProfileAvatar({
         backgroundColor: avatarColors[index],
       }}
     >
+      {photoUrl ? <Avatar.Image source={{ uri: photoUrl }} /> : null}
       <Avatar.Fallback style={{ backgroundColor: avatarColors[index] }}>
         <Typography style={{ fontFamily: F.display, color: C.ink, fontSize: size * 0.34 }}>
           {initials}
