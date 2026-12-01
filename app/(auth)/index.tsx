@@ -47,7 +47,24 @@ export default function SignInScreen() {
     try {
       const result = await requestEmailCode(email);
       if (result.error) {
-        showError(result.error.message);
+        // Same translation verify.tsx uses. "Failed to fetch" is what the
+        // browser says when the request never reached Supabase; a member
+        // cannot act on that, but they can act on "no connection, retry".
+        const message = result.error.message ?? '';
+        const offline =
+          /network request failed|failed to fetch|fetch failed|timed out|socket/i.test(message);
+        const limited = /too many|rate limit|429/i.test(message);
+        showError(
+          offline
+            ? es
+              ? 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.'
+              : 'No connection to the server. Check your internet and try again.'
+            : limited
+              ? es
+                ? 'Se pidieron muchos códigos seguidos. Espera un minuto y pide otro.'
+                : 'Too many codes were requested. Wait a minute and ask for another.'
+              : message,
+        );
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
