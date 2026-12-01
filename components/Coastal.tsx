@@ -159,17 +159,43 @@ export function Action({
     <Button
       onPress={onPress}
       isDisabled={disabled}
-      variant={danger ? 'danger' : ghost ? 'ghost' : secondary ? 'secondary' : 'primary'}
+      variant={
+        danger && ghost
+          ? 'ghost'
+          : danger
+            ? 'danger'
+            : ghost
+              ? 'ghost'
+              : secondary
+                ? 'secondary'
+                : 'primary'
+      }
       style={{ minHeight: compact ? 44 : 54, borderRadius: 18 }}
     >
       {Icon ? (
         <Icon
           size={20}
           strokeWidth={2}
-          color={danger || (!secondary && !ghost) ? C.onDark : C.tealDarker}
+          color={
+            danger && ghost
+              ? UI.danger
+              : danger || (!secondary && !ghost)
+                ? C.onDark
+                : C.tealDarker
+          }
         />
       ) : null}
-      <Button.Label style={{ fontFamily: F.bold, fontSize: compact ? 14 : 16, flexShrink: 1 }}>
+      <Button.Label
+        style={{
+          fontFamily: F.bold,
+          fontSize: compact ? 14 : 16,
+          flexShrink: 1,
+          // A destructive action repeated on every row of a list must not be
+          // the loudest colour on the page. Ghost + danger keeps the weight of
+          // the word and drops the weight of the fill.
+          color: danger && ghost ? UI.danger : undefined,
+        }}
+      >
         {label}
       </Button.Label>
     </Button>

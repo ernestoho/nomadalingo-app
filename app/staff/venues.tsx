@@ -4,7 +4,7 @@ import {
   Eye,
   EyeOff,
   Handshake,
-  MapPin,
+  Pencil,
   Plus,
   Save,
   Ticket,
@@ -483,8 +483,15 @@ function VenueRow({
           onPress={onToggleSponsored}
           disabled={busy}
         />
-        <Action compact ghost icon={MapPin} label={es ? 'Editar' : 'Edit'} onPress={onEdit} />
-        <Action compact ghost danger icon={Trash2} label={es ? 'Eliminar' : 'Delete'} onPress={onDelete} />
+        <Action compact ghost icon={Pencil} label={es ? 'Editar' : 'Edit'} onPress={onEdit} />
+        <Action
+          compact
+          ghost
+          danger
+          icon={Trash2}
+          label={es ? 'Eliminar' : 'Delete'}
+          onPress={onDelete}
+        />
       </View>
     </View>
   );
