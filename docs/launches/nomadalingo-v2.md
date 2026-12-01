@@ -483,7 +483,7 @@ phase 3 is post-2.0 and opens a new milestone.
 | # | Phase | Status | Evidence / notes | Date |
 | --- | --- | --- | --- | --- |
 | 1 | Project initialization | PASS | Reuse/extend/new matrix above; gamified work archived on `archive/gamified-v2` (`c9bd21b`); `main` clean at `722ce01`. Backend restored and verified (see incident record): `ACTIVE_HEALTHY`, auth `200`, data intact. | 2026-11-18 |
-| 2 | Development & implementation | IN_PROGRESS | Schema + local contract harness committed at `fef3a79`; member app at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`; dashboard at `051159f`; staff communications at `54a6356`; notification delivery worker (`lib/notifications.ts`, `scripts/send-notifications.mjs`, dispatch migration) at the commit named below. **All seven 2.0 migrations are now applied** to `ccbxqpsxfgqqrwpkofba`: the dispatch one on 2026-11-24, and on 2026-11-28 with approval `20261124000300_waitlist_hold.sql` (adds `event_rsvps.hold_expires_at`, `event_rsvps_hold_idx`, `claim_event_seat`, `confirm_event_seat`, `promote_waitlist`, `waitlist_hold_window`, `waitlist_hold_deadline`, `expire_waitlist_holds` — PostgREST probe went `400 column does not exist` → `200`) and `20261124000200_event_reminders.sql` (`success: true`). Remaining before this phase closes: the three delivery secrets, a running worker (`notify.yml` still not pushed), and check-in capture proven against a live event. | 2026-11-28 |
+| 2 | Development & implementation | IN_PROGRESS | Schema + local contract harness committed at `fef3a79`; member app at `7331f4a`; content, confirmations and the comfort-level field at `45e5338`, `83419e4`, `66c9ee8`; dashboard at `051159f`; staff communications at `54a6356`; notification delivery worker (`lib/notifications.ts`, `scripts/send-notifications.mjs`, dispatch migration) at the commit named below. **All seven 2.0 migrations are now applied** to `ccbxqpsxfgqqrwpkofba`: the dispatch one on 2026-11-24, and on 2026-11-28 with approval `20261124000300_waitlist_hold.sql` (adds `event_rsvps.hold_expires_at`, `event_rsvps_hold_idx`, `claim_event_seat`, `confirm_event_seat`, `promote_waitlist`, `waitlist_hold_window`, `waitlist_hold_deadline`, `expire_waitlist_holds` — PostgREST probe went `400 column does not exist` → `200`) and `20261124000200_event_reminders.sql` (`success: true`). Remaining before this phase closes: the three delivery secrets, a running worker (`notify.yml` still not pushed), and check-in capture proven against a live event. **Sponsor-release scope (2026-11-30):** venue categories, sponsor offers with bilingual terms, single-use perk codes and profile photos exist as two migrations (`20261130000000_venues_sponsors.sql`, `20261130000100_profile_photos.sql`) plus local contract tests, on branch `feat/venues-sponsors-photos`. Verified against the local harness only — **not applied to production** (approval required). Member and dashboard screens are in progress. | 2026-11-28 |
 | 3 | UI/UX QA | IN_PROGRESS | Member web walkthrough at 430×932 and 360×780, ES and EN, against production data; dashboard walkthrough at 1280×1000 and 390×844 on all six routes (see Gate 2). **Device evidence added 2026-11-28:** three capture runs on an EAS simulator build (iPhone 17 Pro Max, iOS 26.2, 6.9", 1320×2868) driving the real app against production data — safe areas now proven on a notched device, and the runs found three real defects, fixed at `c67e26a`: My Events ordered by booking date (3 Dec above 28 Nov), language chips rendering raw ISO codes (`es`/`en`) on profile/people/post-event, and the public share page drawing its brand bar under the status bar. Runs: `46103383021` (17m, 2 flow failures), `46180065802` (17m, 1 flaky tab tap), `46182938109` (17m, 1 anchored-matcher failure — screenshot correct). Still unproven on device: keyboard on every form, 200% text, accessibility-inspector labels, console-error capture. | 2026-11-28 |
 | 4 | Branding & assets | PASS | 2.0 ships the 1.0-approved brand unchanged — no new icon, splash or adaptive-asset work, and none needed: the icon/splash/mark files are byte-identical since `777a1ba` (icon flattened for the App Store no-alpha rule) and `788ad2c`. Verified 2026-11-28: `assets/images/native-brand/icon.png` 1024×1024 `hasAlpha: no`; adaptive foreground/monochrome and splash 1024×1024 (alpha expected on those); `app.json` splash `backgroundColor #FDF8F1`, adaptive bg `#FDF8F1`. Known tint note, inherited and unchanged: the splash background is sand `#FDF8F1` while the app screen background is `#F5F8F8` — the shift exists in the approved 1.0 build and was deliberately not touched for 2.0. | 2026-11-28 |
 | 5 | Screenshots | IN_PROGRESS | The v2 set is captured by `.github/workflows/ios-capture-v2.yml` (same pipeline shape that earned 1.0 approval: EAS simulator build → GitHub `macos-latest` → Maestro CLI drives → `simctl` screenshots → MP4 recording). 8 screens, Spanish (the app default, matching the approved 1.0 set): explorar, mis-eventos, espera, mensajes, perfil, evento, publico, bienvenida. Runs 1–3 produced a complete, visually-verified set; run 4 (`46187969685`) is the first with the hard-failure gate and the alpha-strip step, and its output is the set intended for the store. Screenshots are RGBA from simctl — the alpha channel is fully opaque (PIL extrema 255/255) and 1.0 was approved with it, but Gate 4 wants `hasAlpha: no`, so the pipeline now drops it losslessly (PNG→BMP→PNG via sips, verified pixel-identical). | 2026-11-28 |
@@ -532,6 +532,80 @@ node scripts/validate-launch-checklist.mjs docs/launches/nomadalingo-v2.md
 | Apple upcoming requirements | not yet — required before Phase 7 | check for new SDK/Xcode minimums before the 2.0 build |
 | Google Play policy updates | not yet — required before Phase 7 | 2.0 would be the first Android release; full policy pass needed |
 | Google Play target API level | not yet — required before Phase 7 | confirm the level required for a new app in 2026 |
+
+---
+
+## Release workflow, reconstructed from the 1.0 launch
+
+Read `docs/app-store-submission.md` for the API details; this section records the
+sequence that actually produced 1.0 (`docs/launches/nomadalingo.md`), and what of
+it still applies. The app record, bundle identifier, team and EAS project are
+carried forward unchanged — this is an update to a live app, not a new one.
+
+| Step | What was done for 1.0 | Still applies? |
+| --- | --- | --- |
+| Identity | Existing record `6828139449`, bundle id `com.ernestoho.nomadalingo`, EAS project `6f82340f-78e3-4f89-9273-2feb038a1053`, owner `ernexto` | Yes — untouched. Never recreate or re-register. |
+| Signing | EAS-managed iOS credentials (no local certificate work) | Yes. Nothing to do unless EAS reports a credential problem. |
+| Production build | `eas build --platform ios --profile production` → build 7 (`8ab3c413…`), `VALID`, Sign in with Apple entitlement present | Yes. `appVersionSource: remote` + `autoIncrement: true`, so the build number is bumped by EAS and the marketing version is set remotely. |
+| Screenshot capture | GitHub `macos-latest` + Maestro + `simctl`, from an EAS **simulator** build | Yes for verification; not required to produce a TestFlight build. |
+| Metadata | `EXPO_APPLE_TEAM_ID=<TEAM_ID> eas metadata:push` from `store.config.json`, then the fields in §3 of the submission guide that the CLI silently drops, fixed through the API and re-verified | Yes. One locale needed a hand fix even after a clean push. |
+| Upload | `eas submit --platform ios --profile production` (build 7 → ASC `a5ec9582…`) | Yes. This is the only step that puts a build in front of Apple. |
+| Reviewer access | No demo account. Sign in with Apple, or email OTP to any address the reviewer controls; `demoRequired: false` and the path explained in the notes | Yes. OTP is 8 digits, no password. |
+| Release | `release.automaticRelease: false` — manual, after approval | Yes. Recommend keeping manual: the listing can be inspected before it goes live. |
+| Post-release check | `apps.apple.com/us/app/id6828139449` 200 per storefront, `itunes.apple.com/lookup`, version `READY_FOR_SALE` | Yes. |
+
+### Which command does what
+
+| Intent | Command | Touches production? |
+| --- | --- | --- |
+| Run the app on a simulator | `npx expo run:ios` (needs local Xcode) or an EAS `simulator` build | No |
+| Run the staff dashboard locally | `npx expo start --web` → `/staff` | No |
+| Replay migrations + races | `bash scripts/db-local.sh` | No — throwaway local Postgres |
+| Apply migrations | `psql`/MCP `apply_migration` against `ccbxqpsxfgqqrwpkofba` | **Yes — approval required** |
+| Device build for testers | `eas build --platform ios --profile preview` | No store exposure |
+| Production build | `eas build --platform ios --profile production` | No store exposure; consumes a build number |
+| Upload to App Store Connect | `eas submit --platform ios --profile production` | **Yes — approval required** |
+| Push listing metadata | `eas metadata:push` | **Yes — approval required** |
+| Submit for review / release | ASC API or UI | **Yes — approval required** |
+
+### What 1.0 got wrong, and what this release must not repeat
+
+- **DSA trader status was checked after release.** The app shipped live but
+  invisible in 27 EU countries (`TRADER_STATUS_NOT_PROVIDED`). It is a
+  distribution requirement, not a review one, so it belongs in Gate 6 — and it
+  is still open. It is a legal self-assessment only the account holder can make.
+- **`eas metadata:push` reported success while leaving fields unapplied**
+  (subtitle lives on `appInfoLocalizations`; promotional text is
+  `promotionalText`). Verify through the API afterwards, every time.
+- **Availability defaults to a single territory** for a new record. This record
+  exists, so it is already configured — but re-verify after 2.0 goes live.
+
+---
+
+## Scope added by the sponsor release
+
+Layered onto the meetups brief above; it does not replace it. The reference
+behaviour is the Cloudflare preview the owner supplied (extracted at
+`../nomadalingo-source/nomadalingo`), and the features are re-expressed on this
+app's schema and design system rather than ported as code.
+
+| Area | Requirement | Backend |
+| --- | --- | --- |
+| Venue directory | Browse venues by category (coworking / networking / social), open a venue with address, directions and the meetups happening there | `venues.kind`, `venues.published`, `events.venue_id` |
+| Legacy venues | Meetups with free-text venues keep working; a linked venue wins over the free-text fields | existing `events.location_name` fallback |
+| Sponsors | Bilingual offer + redemption terms per venue, shown only when published | `venues.sponsored`, `perk_es/en`, `terms_es/en` |
+| Perk codes | A member claims one code per venue; staff redeems it once | `venue_claims`, `claim_venue_perk`, `redeem_venue_perk` |
+| Prospect gating | A venue stays invisible until the owner approves the partnership and terms | `venues.published` defaults to false |
+| Profile photo | Add, replace and remove; visible only to members who may see the profile | `profiles.avatar_path`, private `avatars` bucket, storage RLS |
+| Dashboard | Link venues to events, manage sponsors and perks, redeem codes, rosters, check-in, announcements, with permissions enforced on the backend | existing staff RPCs + `is_staff()` |
+
+### Staging
+
+There is no second cloud project: the Supabase org is on the free plan with two
+projects, one of which is production (see the incident record). Staging is
+therefore `bash scripts/db-local.sh` — every migration replayed against a
+throwaway Postgres, followed by contract assertions and four real concurrency
+races. Applying to production is a separate, approval-gated step.
 
 ---
 
