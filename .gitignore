@@ -62,3 +62,4 @@ skills-lock.json
 
 # Local Postgres data dir used by scripts/db-local.sh (never committed)
 .local-pg/
+.yarn/install-state.gz
