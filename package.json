@@ -93,5 +93,5 @@
   "engines": {
     "node": ">=20.19.4"
   },
-  "packageManager": "npm@10.9.0"
+  "packageManager": "yarn@4.9.2"
 }
