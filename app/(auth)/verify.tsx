@@ -5,17 +5,18 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { MailCheck } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { AppScreen } from '@/components/AppScreen';
-import { Action, Copy, Heading, Panel, UI } from '@/components/Coastal';
-import { LanguageToggle } from '@/components/LanguageToggle';
+import { Copy, Heading, UI } from '@/components/Coastal';
+import { CLUB, ClubButton, ClubPill } from '@/components/ClubChrome';
 import { verifyEmailCode } from '@/lib/auth-actions';
-import { goBackOrReplace } from '@/lib/navigation';
+import { goBackOrReplace, safeNext } from '@/lib/navigation';
 import { BRAND_FONTS } from '@/lib/brand';
 import { useI18n } from '@/lib/i18n';
 
 export default function VerifyScreen() {
-  const { language } = useI18n();
+  const { language, setLanguage } = useI18n();
   const es = language === 'es';
-  const { email = '' } = useLocalSearchParams<{ email?: string }>();
+  const { email = '', next } = useLocalSearchParams<{ email?: string; next?: string }>();
+  const returnTo = safeNext(next);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
@@ -58,7 +59,11 @@ export default function VerifyScreen() {
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.replace('/(auth)/onboarding');
+      router.replace(
+        returnTo
+          ? { pathname: '/(auth)/onboarding', params: { next: returnTo } }
+          : '/(auth)/onboarding',
+      );
     } catch (caught) {
       showError(
         caught instanceof Error
@@ -76,7 +81,7 @@ export default function VerifyScreen() {
       keyboard
       action={
         <View style={{ alignItems: 'flex-end' }}>
-          <LanguageToggle />
+          <ClubPill label={es ? 'EN' : 'ES'} onPress={() => setLanguage(es ? 'en' : 'es')} />
         </View>
       }
     >
@@ -85,7 +90,18 @@ export default function VerifyScreen() {
         <Heading size={38}>{es ? 'Revisa\ntu correo' : 'Check\nyour email'}</Heading>
         <Copy muted>{email}</Copy>
       </View>
-      <Panel>
+      <View
+        style={{
+          width: '100%',
+          maxWidth: 520,
+          backgroundColor: CLUB.white,
+          borderWidth: 1,
+          borderColor: CLUB.line,
+          borderRadius: 16,
+          padding: 15,
+          gap: 12,
+        }}
+      >
         <TextField isInvalid={Boolean(error)}>
           <Label>{es ? 'Código de acceso' : 'Access code'}</Label>
           <Input
@@ -101,25 +117,31 @@ export default function VerifyScreen() {
               fontSize: 28,
               letterSpacing: 8,
               textAlign: 'center',
-              minHeight: 72,
-              borderRadius: 18,
+              minHeight: 64,
+              borderRadius: 11,
+              borderWidth: 1,
+              borderColor: CLUB.line,
+              backgroundColor: CLUB.white,
             }}
             onSubmitEditing={() => void verify()}
           />
           {error ? <FieldError>{error}</FieldError> : null}
         </TextField>
-        <Action
+        <ClubButton
           label={isVerifying ? (es ? 'Verificando…' : 'Verifying…') : es ? 'Continuar' : 'Continue'}
           onPress={() => void verify()}
           disabled={isVerifying || code.length < 6}
+          style={{ alignSelf: 'stretch' }}
         />
-      </Panel>
-      <Action
-        ghost
-        label={es ? 'Usar otro correo' : 'Use another email'}
-        onPress={() => goBackOrReplace('/(auth)')}
-        disabled={isVerifying}
-      />
+      </View>
+      <View style={{ flexDirection: 'row', maxWidth: 520 }}>
+        <ClubButton
+          quiet
+          label={es ? 'Usar otro correo' : 'Use another email'}
+          onPress={() => goBackOrReplace('/(auth)')}
+          disabled={isVerifying}
+        />
+      </View>
     </AppScreen>
   );
 }

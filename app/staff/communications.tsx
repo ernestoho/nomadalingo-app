@@ -356,7 +356,7 @@ function OutboxRow({ row, language }: { row: StaffOutboxRow; language: 'es' | 'e
         flexDirection: 'row',
         gap: 14,
         padding: 16,
-        borderRadius: 22,
+        borderRadius: 16,
         backgroundColor: UI.surface,
         borderWidth: 1,
         borderColor: UI.border,

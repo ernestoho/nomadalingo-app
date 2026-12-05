@@ -5,22 +5,23 @@ import { router } from 'expo-router';
 import {
   FileText,
   Languages,
+  LayoutDashboard,
   LifeBuoy,
-  LogOut,
   Pencil,
   ShieldCheck,
   Trash2,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { AppScreen } from '@/components/AppScreen';
-import { Action, Copy, Heading, NavigationRow, Panel } from '@/components/Coastal';
-import { RouteHeader } from '@/components/RouteHeader';
+import { ClubButton, ClubPage, ClubSection, ClubTitle } from '@/components/ClubChrome';
+import { Copy, NavigationRow, Panel } from '@/components/Coastal';
 import { signOut } from '@/lib/auth-actions';
+import { useStaffAccess } from '@/lib/data/staff';
 import { useI18n } from '@/lib/i18n';
 
 export default function SettingsScreen() {
   const { language, setLanguage } = useI18n();
   const es = language === 'es';
+  const access = useStaffAccess();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [error, setError] = useState('');
   const handleSignOut = async () => {
@@ -45,15 +46,10 @@ export default function SettingsScreen() {
     }
   };
   return (
-    <AppScreen topInset={false}>
-      <RouteHeader
-        title={es ? 'Configuración' : 'Settings'}
-        fallback="/(tabs)/profile"
-        fallbackLabel={es ? 'Tu perfil' : 'Your profile'}
-      />
-      <Heading size={36}>{es ? 'A tu manera.' : 'Make it yours.'}</Heading>
-      <View style={{ gap: 14 }}>
-        <Heading size={22}>{es ? 'Tu cuenta' : 'Your account'}</Heading>
+    <ClubPage>
+      <ClubTitle>{es ? 'Ajustes' : 'Settings'}</ClubTitle>
+      <View style={{ gap: 9 }}>
+        <ClubSection>{es ? 'Tu cuenta' : 'Your account'}</ClubSection>
         <Panel>
           <View>
             <NavigationRow
@@ -71,11 +67,24 @@ export default function SettingsScreen() {
                 setLanguage(es ? 'en' : 'es');
               }}
             />
+            {access.data?.isStaff ? (
+              <>
+                <Separator />
+                <NavigationRow
+                  icon={LayoutDashboard}
+                  title={es ? 'Panel del equipo' : 'Team dashboard'}
+                  description={
+                    es ? 'Encuentros, lugares y moderación.' : 'Meetups, venues, and moderation.'
+                  }
+                  onPress={() => router.push('/staff')}
+                />
+              </>
+            ) : null}
           </View>
         </Panel>
       </View>
-      <View style={{ gap: 14 }}>
-        <Heading size={22}>{es ? 'Comunidad y ayuda' : 'Community and help'}</Heading>
+      <View style={{ gap: 9 }}>
+        <ClubSection>{es ? 'Comunidad y ayuda' : 'Community and help'}</ClubSection>
         <Panel>
           <View>
             <NavigationRow
@@ -99,9 +108,9 @@ export default function SettingsScreen() {
         </Panel>
       </View>
       {error ? <FieldError>{error}</FieldError> : null}
-      <Action
-        secondary
-        icon={LogOut}
+      <ClubButton
+        quiet
+        style={{ alignSelf: 'flex-start' }}
         disabled={isSigningOut}
         label={
           isSigningOut
@@ -123,6 +132,6 @@ export default function SettingsScreen() {
       <Copy muted size={12} style={{ textAlign: 'center' }}>
         NómadaLingo
       </Copy>
-    </AppScreen>
+    </ClubPage>
   );
 }

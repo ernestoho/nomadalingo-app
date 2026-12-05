@@ -6,7 +6,7 @@ import { AppScreen } from '@/components/AppScreen';
 import { Copy, Heading, ProfileAvatar, UI } from '@/components/Coastal';
 import { BRAND_FONTS } from '@/lib/brand';
 import { Button, FieldError, Input, Label, TextArea, TextField } from 'heroui-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { useAuth } from '@/lib/auth';
 import type { Enums } from '@/lib/database.types';
@@ -14,6 +14,7 @@ import { useMvpActions } from '@/lib/data/mvp';
 import { useI18n } from '@/lib/i18n';
 import { errorText } from '@/lib/content-policy';
 import { COMFORT_LEVELS, comfortLabel } from '@/lib/labels';
+import { safeNext, nextHref } from '@/lib/navigation';
 
 const LANGUAGES = ['Español', 'English', 'Français', 'Português'];
 
@@ -48,6 +49,8 @@ function ChoiceRow({
 export default function OnboardingScreen() {
   const { language } = useI18n();
   const { user } = useAuth();
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const returnTo = safeNext(next);
   const { saveProfile } = useMvpActions();
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
@@ -83,7 +86,7 @@ export default function OnboardingScreen() {
         onboarding_completed_at: now,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.replace('/(tabs)');
+      router.replace(nextHref(returnTo, '/(tabs)'));
     } catch (caught) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setError(

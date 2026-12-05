@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Button, FieldError, Input, Label, TextArea, TextField } from 'heroui-native';
+import { FieldError, Input, Label, TextArea, TextField } from 'heroui-native';
 import { Camera, Check, Save, Trash2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { AppScreen } from '@/components/AppScreen';
+import { ClubPill } from '@/components/ClubChrome';
 import { Action, Copy, Heading, ProfileAvatar, UI } from '@/components/Coastal';
 import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
@@ -182,20 +183,18 @@ export default function EditProfileScreen() {
           </TextField>
           <View style={{ gap: 10 }}>
             <Label>{es ? '¿Cómo te sientes al practicar?' : 'How do you feel practising?'}</Label>
-            <View className="flex-row flex-wrap gap-2">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {COMFORT_LEVELS.map((level) => (
-                <Button
+                <ClubPill
                   key={level}
-                  size="sm"
-                  variant={comfort === level ? 'primary' : 'secondary'}
+                  label={comfortLabel(level, language)}
+                  selected={comfort === level}
                   onPress={() => {
                     void Haptics.selectionAsync();
                     setComfort(level);
                     setSaved(false);
                   }}
-                >
-                  <Button.Label>{comfortLabel(level, language)}</Button.Label>
-                </Button>
+                />
               ))}
             </View>
             <Copy muted size={12}>

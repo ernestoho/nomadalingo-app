@@ -1,8 +1,14 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { layout, ScreenHeading, UI } from '@/components/Coastal';
+import { CLUB } from '@/components/ClubChrome';
+import { layout, ScreenHeading } from '@/components/Coastal';
 
+/**
+ * The content column. The club header already sits above it, so the screen no
+ * longer pays for the status bar; `topInset` stays for the few surfaces that
+ * render without the header (auth, launch).
+ */
 export function AppScreen({
   title,
   action,
@@ -10,7 +16,7 @@ export function AppScreen({
   refreshing = false,
   onRefresh,
   keyboard = false,
-  topInset = true,
+  topInset = false,
 }: PropsWithChildren<{
   title?: string;
   action?: ReactNode;
@@ -30,12 +36,15 @@ export function AppScreen({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           layout.content,
-          { paddingTop: topInset ? insets.top + 22 : 22, paddingBottom: insets.bottom + 32 },
+          {
+            paddingTop: topInset ? insets.top + 16 : 16,
+            paddingBottom: insets.bottom + 32,
+          },
         ]}
         refreshControl={
           onRefresh ? (
             <RefreshControl
-              tintColor={UI.tealDarker}
+              tintColor={CLUB.ink}
               refreshing={refreshing}
               onRefresh={onRefresh}
             />

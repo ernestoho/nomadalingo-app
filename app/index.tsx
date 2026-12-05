@@ -1,144 +1,117 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Button } from 'heroui-native';
-import { ChevronRight, Globe } from 'lucide-react-native';
-import { Image, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Path, Svg } from '@/components/ui/primitives/Svg';
-import { BRAND_COLORS, BRAND_FONTS } from '@/lib/brand';
+import {
+  CLUB,
+  COVER_EXCHANGE,
+  ClubBrand,
+  ClubButton,
+  ClubKicker,
+  ClubPill,
+} from '@/components/ClubChrome';
+import { BRAND_FONTS } from '@/lib/brand';
+import { useI18n } from '@/lib/i18n';
+import { WebLanding } from '@/components/WebLanding';
 
-const SPLASH_COLORS = {
-  sky: '#075D9E',
-  pin: '#27DECE',
-  location: '#8FE5F4',
-  underline: '#FFE334',
-  white: BRAND_COLORS.onDark,
-  ink: BRAND_COLORS.ink,
-} as const;
-
-function SplashPin({ size }: { size: number }) {
-  return (
-    <Svg width={size * 0.7} height={size} viewBox="0 0 48 68">
-      <Path
-        d="M24 1C10.8 1 1 11.5 1 25c0 15 23 41.5 23 41.5S47 40 47 25C47 11.5 37.2 1 24 1Z"
-        fill={SPLASH_COLORS.pin}
-      />
-    </Svg>
-  );
+/**
+ * The front door. Same paper, type scale and photo treatment as the club
+ * itself, so the first screen is not a different product from the app behind
+ * it. One decision here: continue to the account screen.
+ */
+export default function EntryScreen() {
+  return Platform.OS === 'web' ? <WebLanding /> : <NativeWelcome />;
 }
 
-export default function EntryScreen() {
-  const { width, height } = useWindowDimensions();
+function NativeWelcome() {
+  const { language, setLanguage } = useI18n();
+  const es = language === 'es';
   const insets = useSafeAreaInsets();
-  const scale = Math.min(width / 402, height / 820, 1.5);
-  const titleSize = 45 * scale;
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
 
   return (
-    <View style={{ flex: 1, backgroundColor: SPLASH_COLORS.sky }}>
-      {/* oxlint-disable-next-line react/style-prop-object -- Expo StatusBar uses a string enum, not a view style object. */}
-      <StatusBar style="light" />
-      <Image
-        source={require('@/assets/images/splash-beach-background.png')}
-        accessible={false}
-        resizeMode="cover"
-        style={{ position: 'absolute', width: '100%', height: '100%' }}
-      />
+    <View style={{ flex: 1, backgroundColor: CLUB.paper }}>
+      {/* Expo StatusBar uses a string style enum, not a React Native style object. */}
+      {/* eslint-disable-next-line react/style-prop-object */}
+      <StatusBar style="dark" />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           flexGrow: 1,
-          justifyContent: 'space-between',
-          paddingTop: insets.top + 48 * scale,
-          paddingBottom: Math.max(insets.bottom, 20) + 12,
-          paddingHorizontal: 22 * scale,
-          minHeight: height,
+          justifyContent: 'center',
+          padding: 16,
+          paddingTop: insets.top + 16,
+          paddingBottom: insets.bottom + 24,
         }}
       >
-        <View style={{ alignItems: 'center' }}>
-          <SplashPin size={72 * scale} />
-          <View style={{ marginTop: 4 * scale }}>
-            <Text
-              accessibilityRole="header"
-              maxFontSizeMultiplier={1.2}
-              style={{
-                fontFamily: BRAND_FONTS.heavy,
-                fontSize: titleSize,
-                lineHeight: titleSize * 1.2,
-                letterSpacing: -1.8 * scale,
-                color: SPLASH_COLORS.white,
-              }}
-            >
-              NómadaLingo
-            </Text>
-          </View>
-          <Text
-            maxFontSizeMultiplier={1.2}
-            style={{
-              fontFamily: BRAND_FONTS.bold,
-              fontSize: 36 * scale,
-              lineHeight: 42 * scale,
-              color: SPLASH_COLORS.location,
-              letterSpacing: -1 * scale,
-            }}
-          >
-            Punta Cana
-          </Text>
-          <View
-            style={{
-              marginTop: 24 * scale,
-              alignItems: 'center',
-              transform: [{ rotate: '-9deg' }],
-            }}
-          >
-            <Text
-              maxFontSizeMultiplier={1.2}
-              style={{
-                fontFamily: 'KaushanScript_400Regular',
-                fontSize: 35 * scale,
-                lineHeight: 44 * scale,
-                color: SPLASH_COLORS.white,
-                textAlign: 'center',
-              }}
-            >
-              {'Tu comunidad\nte espera'}
-            </Text>
-            <Svg width={186 * scale} height={22 * scale} viewBox="0 0 186 22">
-              <Path
-                d="M4 15C51 7 108 4 178 8L182 12C119 9 58 14 7 20L0 18Z"
-                fill={SPLASH_COLORS.underline}
-              />
-            </Svg>
-          </View>
-        </View>
-        <Button
-          onPress={() => router.replace('/(auth)')}
-          accessibilityLabel="Cualquier idioma"
-          accessibilityHint="Continuar al inicio de sesión"
-          className="rounded-full"
+        <View
           style={{
-            marginTop: 40,
-            minHeight: Math.max(60, 72 * scale),
-            paddingHorizontal: 20 * scale,
-            backgroundColor: SPLASH_COLORS.white,
-            gap: 12 * scale,
+            width: '100%',
+            maxWidth: 1140,
+            alignSelf: 'center',
+            flexDirection: wide ? 'row' : 'column',
+            alignItems: wide ? 'center' : 'stretch',
+            gap: wide ? 48 : 22,
           }}
         >
-          <Globe size={34 * scale} color={SPLASH_COLORS.ink} strokeWidth={2} />
-          <Button.Label
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.3}
+          <View style={{ flex: 1, gap: 16, maxWidth: wide ? 520 : undefined }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <ClubBrand size={24} />
+              <ClubPill label={es ? 'EN' : 'ES'} onPress={() => setLanguage(es ? 'en' : 'es')} />
+            </View>
+            <ClubKicker>{es ? 'Club social de idiomas' : 'Language social club'}</ClubKicker>
+            <Text
+              allowFontScaling={false}
+              style={{
+                fontFamily: BRAND_FONTS.display,
+                fontSize: wide ? 58 : 40,
+                lineHeight: (wide ? 58 : 40) * 1.05,
+                letterSpacing: wide ? -2 : -1.3,
+                color: CLUB.ink,
+              }}
+            >
+              {es ? 'Habla. Conecta.\nHaz comunidad.' : 'Speak. Connect.\nBuild community.'}
+            </Text>
+            <Text
+              style={{
+                fontFamily: BRAND_FONTS.body,
+                fontSize: 16,
+                lineHeight: 24,
+                color: CLUB.muted,
+              }}
+            >
+              {es
+                ? 'Intercambios y encuentros en Punta Cana. Mesas reales, gente real.'
+                : 'Language exchanges and meetups in Punta Cana. Real tables, real people.'}
+            </Text>
+            <View style={{ flexDirection: 'row', marginTop: 8 }}>
+              <ClubButton
+                label={es ? 'Cualquier idioma →' : 'Any language →'}
+                onPress={() => router.replace('/(auth)')}
+              />
+            </View>
+          </View>
+
+          <Image
+            source={COVER_EXCHANGE}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
             style={{
-              flexShrink: 1,
-              fontFamily: BRAND_FONTS.bold,
-              fontSize: 22 * scale,
-              color: SPLASH_COLORS.ink,
+              width: wide ? 600 : '100%',
+              height: wide ? 560 : 220,
+              borderRadius: 17,
             }}
-          >
-            Cualquier idioma
-          </Button.Label>
-          <ChevronRight size={28 * scale} color={SPLASH_COLORS.ink} strokeWidth={2} />
-        </Button>
+          />
+        </View>
       </ScrollView>
     </View>
   );

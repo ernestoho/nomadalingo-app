@@ -1,10 +1,11 @@
-import { Redirect, useSegments } from 'expo-router';
+import { Redirect, useLocalSearchParams, usePathname, useSegments } from 'expo-router';
 import type { PropsWithChildren } from 'react';
 import { AppScreen } from '@/components/AppScreen';
 import { StateView } from '@/components/StateView';
 import { useI18n } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import { useProfile } from '@/lib/data/mvp';
+import { authHref, nextHref, safeNext } from '@/lib/navigation';
 
 const PRIVATE_ROUTE_ROOTS = new Set([
   '(tabs)',
@@ -19,6 +20,9 @@ const PRIVATE_ROUTE_ROOTS = new Set([
 
 export function AuthRouteGuard({ children }: PropsWithChildren) {
   const segments = useSegments() as string[];
+  const pathname = usePathname();
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const returnTo = safeNext(next);
   const { isLoading, user } = useAuth();
   const { language } = useI18n();
   const es = language === 'es';
@@ -64,7 +68,7 @@ export function AuthRouteGuard({ children }: PropsWithChildren) {
     );
   }
 
-  if ((isPrivateRoute || isOnboarding) && !user) return <Redirect href="/(auth)" />;
+  if ((isPrivateRoute || isOnboarding) && !user) return <Redirect href={authHref(returnTo ?? pathname)} />;
 
   if (needsProfile && profile.error) {
     return (
@@ -80,16 +84,17 @@ export function AuthRouteGuard({ children }: PropsWithChildren) {
   }
 
   if (isPrivateRoute && !profile.data?.onboarding_completed_at) {
-    return <Redirect href="/(auth)/onboarding" />;
+    return <Redirect href={{ pathname: '/(auth)/onboarding', params: { next: pathname } }} />;
   }
 
   if (isOnboarding && profile.data?.onboarding_completed_at) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href={nextHref(returnTo, '/(tabs)')} />;
   }
 
   if (isPublicAuthRoute && user) {
     return (
-      <Redirect href={profile.data?.onboarding_completed_at ? '/(tabs)' : '/(auth)/onboarding'} />
+      <Redirect href={profile.data?.onboarding_completed_at ? nextHref(returnTo, '/(tabs)')
+        : { pathname: '/(auth)/onboarding', params: returnTo ? { next: returnTo } : {} }} />
     );
   }
 

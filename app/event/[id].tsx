@@ -1,39 +1,35 @@
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, Share, View } from 'react-native';
-import { FieldError } from 'heroui-native';
+import { Image, Linking, Pressable, ScrollView, Share, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import {
-  AlarmClock,
-  CalendarDays,
-  CalendarPlus,
-  Check,
-  Clock,
-  Hourglass,
-  MapPin,
-  Share2,
-  Sparkles,
-  Users,
-  X,
-} from 'lucide-react-native';
+import { CalendarDays, CalendarPlus, Check, Clock, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppScreen } from '@/components/AppScreen';
+import {
+  CLUB,
+  COVER_EXCHANGE,
+  COVER_NETWORK,
+  ClubBody,
+  ClubButton,
+  ClubKicker,
+  ClubNote,
+  ClubPanel,
+  ClubTitle,
+  useWide,
+} from '@/components/ClubChrome';
 import { ConfirmAction } from '@/components/ConfirmAction';
-import { Action, Copy, Heading, Pill, UI, layout } from '@/components/Coastal';
-import { RouteHeader } from '@/components/RouteHeader';
+import { EventCommerce } from '@/components/Commerce';
+import { useEventCommerce } from '@/lib/data/commerce';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
 import { BRAND_LINKS } from '@/lib/brand';
 import { useEvent, useEventSeatState, useMeetupActions } from '@/lib/data/meetups';
 import { useI18n } from '@/lib/i18n';
 import { formatLabel, languagesLabel, levelLabel, meetupErrorLabel } from '@/lib/labels';
+import { authHref } from '@/lib/navigation';
 import {
   calendarUrl,
   eventDateTime,
-  eventDay,
-  eventMonth,
-  eventTime,
   formatCostDop,
   mapsUrl,
 } from '@/lib/time';
@@ -44,8 +40,10 @@ export default function EventDetailScreen() {
   const { user } = useAuth();
   const { language } = useI18n();
   const es = language === 'es';
+  const wide = useWide();
   const insets = useSafeAreaInsets();
   const eventQuery = useEvent(id);
+  const commerce = useEventCommerce(id);
   const seatQuery = useEventSeatState(id, user?.id);
   const { claimSeat, cancelRsvp, leaveWaitlist, confirmSeat } = useMeetupActions();
   const [actionError, setActionError] = useState('');
@@ -72,23 +70,18 @@ export default function EventDetailScreen() {
   const area = venue?.area || event?.area || '';
   const seatsLeft = event ? Math.max(event.capacity - event.rsvp_count, 0) : 0;
   const isFull = seatsLeft === 0;
-  // The note explains the arrangement ("each pays their own"), so it belongs
-  // with the price, not with the headcount it used to sit under.
   const costNote = event
     ? es
       ? event.cost_note_es || event.cost_note_en
       : event.cost_note_en || event.cost_note_es
     : '';
-  // Giving up a seat is one tap away and can send a member to the back of the
-  // waitlist, so leaving asks first; claiming a seat does not.
   const [confirmOpen, setConfirmOpen] = useState(false);
+
   const requestAct = () => {
     if (!user) {
-      router.push('/(auth)');
+      router.push(authHref(`/event/${id}`));
       return;
     }
-    // Answering a hold is not destructive — it is the point of the hold — so it
-    // acts immediately. Giving up a seat or leaving the queue asks first.
     if (seat?.status === 'confirmed' || seat?.status === 'waitlisted') {
       setConfirmOpen(true);
       return;
@@ -96,10 +89,11 @@ export default function EventDetailScreen() {
     void act();
   };
 
-  const act = async () => {    setActionError('');
+  const act = async () => {
+    setActionError('');
     setNotice('');
     if (!user) {
-      router.push('/(auth)');
+      router.push(authHref(`/event/${id}`));
       return;
     }
     try {
@@ -111,11 +105,7 @@ export default function EventDetailScreen() {
         setNotice(es ? 'Saliste de la lista de espera.' : 'You left the waitlist.');
       } else if (seat?.status === 'held') {
         await confirmSeat.mutateAsync(id);
-        setNotice(
-          es
-            ? 'Lugar confirmado. Te esperamos.'
-            : 'Seat confirmed. See you there.',
-        );
+        setNotice(es ? 'Lugar confirmado. Te esperamos.' : 'Seat confirmed. See you there.');
       } else {
         const status = await claimSeat.mutateAsync(id);
         setNotice(
@@ -125,7 +115,7 @@ export default function EventDetailScreen() {
               : "You're on the waitlist. We'll tell you if a seat opens."
             : es
               ? 'Lugar reservado. Te esperamos.'
-              : "Seat reserved. See you there.",
+              : 'Seat reserved. See you there.',
         );
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -153,160 +143,169 @@ export default function EventDetailScreen() {
     });
   };
 
+  const ctaLabel = pending
+    ? es
+      ? 'Actualizando…'
+      : 'Updating…'
+    : isCancelled
+      ? es
+        ? 'Ver otros encuentros'
+        : 'See other meetups'
+      : isPast
+        ? es
+          ? 'Este encuentro ya pasó'
+          : 'This meetup already happened'
+        : seat?.status === 'confirmed'
+          ? es
+            ? 'Cancelar reserva'
+            : 'Cancel RSVP'
+          : seat?.status === 'waitlisted'
+            ? es
+              ? 'Salir de la lista'
+              : 'Leave waitlist'
+            : seat?.status === 'held'
+              ? es
+                ? 'Confirmar mi lugar'
+                : 'Confirm my seat'
+              : !user
+                ? es
+                  ? 'Inicia sesión para reservar'
+                  : 'Sign in to RSVP'
+                : isFull
+                  ? es
+                    ? 'Unirme a la lista de espera'
+                    : 'Join the waitlist'
+                  : es
+                    ? 'Reservar mi lugar'
+                    : 'Reserve my seat';
+
+  const quietCta =
+    isCancelled || isPast || seat?.status === 'confirmed' || seat?.status === 'waitlisted';
+
   return (
-    <View style={layout.screen}>
-      <AppScreen topInset={false}>
-        <RouteHeader
-          title={es ? 'Encuentro' : 'Meetup'}
-          fallback="/(tabs)"
-          fallbackLabel={es ? 'Explorar' : 'Explore'}
-        />
+    <View style={{ flex: 1, backgroundColor: CLUB.paper }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={{ width: '100%', maxWidth: 1140, alignSelf: 'center', gap: 15 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+            <ClubButton
+              quiet
+              style={{ alignSelf: 'flex-start' }}
+              label={es ? '← Encuentros' : '← Events'}
+              onPress={() => router.replace('/events' as never)}
+            />
+            <ClubButton quiet label={es ? 'Compartir' : 'Share'} onPress={() => void share()} />
+          </View>
 
-        {loading || error || !event ? (
-          <StateView
-            loading={loading}
-            error={Boolean(error)}
-            icon={CalendarDays}
-            message={
-              error?.message || (es ? 'Encuentro no encontrado.' : 'Meetup not found.')
-            }
-            actionLabel={
-              error ? (es ? 'Reintentar' : 'Retry') : es ? 'Ver encuentros' : 'Browse meetups'
-            }
-            onAction={() => (error ? void refresh() : router.replace('/(tabs)'))}
-          />
-        ) : (
-          <>
-            {isCancelled ? (
-              <View
-                style={{
-                  backgroundColor: '#FBE9E9',
-                  borderRadius: 18,
-                  padding: 16,
-                  gap: 6,
-                }}
-              >
-                <Copy bold style={{ color: UI.danger }}>
-                  {es ? 'Este encuentro fue cancelado.' : 'This meetup was cancelled.'}
-                </Copy>
-                {event.cancel_reason_es || event.cancel_reason_en ? (
-                  <Copy size={13} style={{ color: UI.danger }}>
-                    {es
-                      ? event.cancel_reason_es || event.cancel_reason_en
-                      : event.cancel_reason_en || event.cancel_reason_es}
-                  </Copy>
-                ) : null}
-              </View>
-            ) : null}
-
-            <View style={{ backgroundColor: UI.ink, borderRadius: 30, padding: 26, gap: 22 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-                <View
-                  style={{
-                    backgroundColor: UI.tealLight,
-                    padding: 14,
-                    minWidth: 74,
-                    borderRadius: 18,
-                    alignItems: 'center',
-                  }}
-                >
-                  <Heading size={32}>{startsAt ? eventDay(startsAt, language) : ''}</Heading>
-                  <Copy bold size={13}>
-                    {startsAt ? eventMonth(startsAt, language) : ''}
-                  </Copy>
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Copy light bold>
-                    {area}
-                  </Copy>
-                  <Copy light muted size={13}>
-                    {startsAt ? eventTime(startsAt, language) : ''}
-                  </Copy>
-                </View>
-                <Pressable
-                  onPress={() => void share()}
-                  accessibilityRole="button"
-                  accessibilityLabel={es ? 'Compartir encuentro' : 'Share meetup'}
-                  hitSlop={12}
-                  style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, padding: 4 })}
-                >
-                  <Share2 size={20} color={UI.onDarkMuted} />
-                </Pressable>
-              </View>
-
-              <Heading light size={32}>
-                {es ? event.title_es : event.title_en}
-              </Heading>
-
-              <View style={{ gap: 10 }}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  <Pill onDark label={formatLabel(event.format, language)} />
-                  <Pill onDark label={levelLabel(event.level, language)} />
-                  <Pill onDark label={formatCostDop(event.cost_dop, language)} />
-                </View>
-                {costNote ? (
-                  <Copy light muted size={13}>
-                    {costNote}
-                  </Copy>
-                ) : null}
-              </View>
-
-              {seat?.status === 'confirmed' ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Check size={18} color={UI.tealLight} />
-                  <Copy light bold>
-                    {seat.checkedIn
-                      ? es
-                        ? 'Asististe a este encuentro'
-                        : 'You attended this meetup'
-                      : es
-                        ? 'Tu lugar está reservado'
-                        : 'Your spot is reserved'}
-                  </Copy>
-                </View>
-              ) : seat?.status === 'waitlisted' ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Hourglass size={18} color={UI.tealLight} />
-                  <Copy light bold>
-                    {es
-                      ? `En lista de espera${seat.position ? ` · posición ${seat.position}` : ''}`
-                      : `On the waitlist${seat.position ? ` · position ${seat.position}` : ''}`}
-                  </Copy>
-                </View>
-              ) : seat?.status === 'held' ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <AlarmClock size={18} color={UI.holdLight} />
-                  <Copy light bold>
-                    {seat.holdExpiresAt
-                      ? es
-                        ? `Te guardamos el lugar hasta el ${eventDateTime(new Date(seat.holdExpiresAt), language)}`
-                        : `We are holding your seat until ${eventDateTime(new Date(seat.holdExpiresAt), language)}`
-                      : es
-                        ? 'Te guardamos el lugar'
-                        : 'We are holding your seat'}
-                  </Copy>
-                </View>
-              ) : null}
-            </View>
-
-            <View style={{ gap: 18 }}>
-              <Detail
-                icon={Clock}
-                title={es ? 'Cuándo' : 'When'}
-                body={startsAt ? eventDateTime(startsAt, language) : ''}
-                note={es ? 'Hora de Punta Cana' : 'Punta Cana time'}
+          {loading || error || !event ? (
+            <StateView
+              loading={loading}
+              error={Boolean(error)}
+              icon={CalendarDays}
+              message={error?.message || (es ? 'Encuentro no encontrado.' : 'Meetup not found.')}
+              actionLabel={
+                error ? (es ? 'Reintentar' : 'Retry') : es ? 'Ver encuentros' : 'Browse meetups'
+              }
+              onAction={() => (error ? void refresh() : router.replace('/events' as never))}
+            />
+          ) : (
+            <View style={{ gap: 15 }}>
+              <Image
+                source={event.format === 'language_exchange' ? COVER_EXCHANGE : COVER_NETWORK}
+                style={{ width: '100%', height: wide ? 310 : 200, borderRadius: 17 }}
+                resizeMode="cover"
               />
-              <Detail
-                icon={MapPin}
-                title={es ? 'Dónde' : 'Where'}
-                body={`${venueName}${area ? ` · ${area}` : ''}`}
-                note={venue?.address || undefined}
-                action={
-                  <Action
-                    secondary
-                    compact
-                    icon={MapPin}
-                    label={es ? 'Cómo llegar' : 'Directions'}
+
+              <ClubKicker>
+                {formatLabel(event.format, language)}
+                {area ? ` · ${area}` : ''}
+              </ClubKicker>
+              <ClubTitle>{es ? event.title_es : event.title_en}</ClubTitle>
+              <ClubBody muted size={15}>
+                {es ? 'Organiza NómadaLingo' : 'Hosted by NómadaLingo'}
+              </ClubBody>
+
+              {isCancelled ? (
+                <ClubNote tone="error">
+                  {es ? 'Este encuentro fue cancelado.' : 'This meetup was cancelled.'}
+                  {event.cancel_reason_es || event.cancel_reason_en
+                    ? ` ${es ? event.cancel_reason_es || event.cancel_reason_en : event.cancel_reason_en || event.cancel_reason_es}`
+                    : ''}
+                </ClubNote>
+              ) : null}
+
+              <View style={{ flexDirection: wide ? 'row' : 'column', gap: 12 }}>
+                <ClubPanel style={{ flex: 1, gap: 10 }}>
+                  <ClubBody size={20} bold style={{ fontSize: 20, lineHeight: 26 }}>
+                    {es ? 'Sobre el encuentro' : 'About the meetup'}
+                  </ClubBody>
+                  <ClubBody size={15}>
+                    {es ? event.description_es : event.description_en}
+                  </ClubBody>
+                  <ClubBody bold size={13}>
+                    {event.rsvp_count}/{event.capacity}{' '}
+                    {es ? 'plazas reservadas' : 'spots reserved'}
+                  </ClubBody>
+                  {seat?.status === 'confirmed' ? (
+                    <ClubBody size={14}>
+                      {seat.checkedIn
+                        ? es
+                          ? 'Asististe a este encuentro'
+                          : 'You attended this meetup'
+                        : es
+                          ? 'Tu lugar está reservado'
+                          : 'Your spot is reserved'}
+                    </ClubBody>
+                  ) : seat?.status === 'waitlisted' ? (
+                    <ClubBody size={14}>
+                      {es
+                        ? `En lista de espera${seat.position ? ` · posición ${seat.position}` : ''}`
+                        : `On the waitlist${seat.position ? ` · position ${seat.position}` : ''}`}
+                    </ClubBody>
+                  ) : seat?.status === 'held' ? (
+                    <ClubBody size={14}>
+                      {seat.holdExpiresAt
+                        ? es
+                          ? `Te guardamos el lugar hasta el ${eventDateTime(new Date(seat.holdExpiresAt), language)}`
+                          : `We are holding your seat until ${eventDateTime(new Date(seat.holdExpiresAt), language)}`
+                        : es
+                          ? 'Te guardamos el lugar'
+                          : 'We are holding your seat'}
+                    </ClubBody>
+                  ) : null}
+                </ClubPanel>
+
+                <ClubPanel style={{ width: wide ? 320 : '100%', gap: 10 }}>
+                  <ClubBody size={20} bold style={{ fontSize: 20, lineHeight: 26 }}>
+                    {es ? 'Cuándo y dónde' : 'When and where'}
+                  </ClubBody>
+                  <ClubBody size={15}>
+                    {startsAt ? `${eventDateTime(startsAt, language)} · Punta Cana` : ''}
+                  </ClubBody>
+                  <ClubBody size={15}>{venueName}</ClubBody>
+                  {venue ? (
+                    <ClubButton
+                      quiet
+                      style={{ alignSelf: 'flex-start' }}
+                      label={es ? 'Ver local y beneficios' : 'See venue and perks'}
+                      onPress={() => router.push(`/venues/${venue.id}`)}
+                    />
+                  ) : null}
+                  <ClubBody muted size={14}>
+                    {languagesLabel(event.languages, language)} ·{' '}
+                    {levelLabel(event.level, language)}
+                  </ClubBody>
+                  <ClubBody size={15}>
+                    {formatCostDop(event.cost_dop, language)}
+                    {costNote ? ` · ${costNote}` : ''}
+                  </ClubBody>
+                  <ClubButton
+                    quiet
+                    style={{ alignSelf: 'flex-start' }}
+                    label={es ? 'Cómo llegar ↗' : 'Directions ↗'}
                     onPress={() =>
                       void Linking.openURL(
                         mapsUrl({
@@ -318,119 +317,75 @@ export default function EventDetailScreen() {
                       )
                     }
                   />
-                }
-              />
-              <Detail
-                icon={Sparkles}
-                title={es ? 'Idiomas' : 'Languages'}
-                body={languagesLabel(event.languages, language)}
-                note={levelLabel(event.level, language)}
-              />
-              <Detail
-                icon={Users}
-                title={es ? 'Cupo' : 'Capacity'}
-                body={
-                  isFull
-                    ? es
-                      ? 'Completo · lista de espera abierta'
-                      : 'Full · waitlist open'
-                    : es
-                      ? `${seatsLeft} de ${event.capacity} lugares libres`
-                      : `${seatsLeft} of ${event.capacity} spots left`
-                }
-              />
-            </View>
-
-            {venue && (venue.entry_notes_es || venue.entry_notes_en) ? (
-              <View style={{ gap: 8 }}>
-                <Heading size={20}>{es ? 'Al llegar' : 'On arrival'}</Heading>
-                <Copy size={15}>
-                  {es
-                    ? venue.entry_notes_es || venue.entry_notes_en
-                    : venue.entry_notes_en || venue.entry_notes_es}
-                </Copy>
+                </ClubPanel>
               </View>
-            ) : null}
 
-            {venue && (venue.parking_notes_es || venue.accessibility_notes_es) ? (
-              <View style={{ gap: 8 }}>
-                <Heading size={20}>{es ? 'Práctico' : 'Practical'}</Heading>
-                {venue.parking_notes_es || venue.parking_notes_en ? (
-                  <Copy size={14} muted>
-                    {es
-                      ? venue.parking_notes_es || venue.parking_notes_en
-                      : venue.parking_notes_en || venue.parking_notes_es}
-                  </Copy>
-                ) : null}
-                {venue.accessibility_notes_es || venue.accessibility_notes_en ? (
-                  <Copy size={14} muted>
-                    {es
-                      ? venue.accessibility_notes_es || venue.accessibility_notes_en
-                      : venue.accessibility_notes_en || venue.accessibility_notes_es}
-                  </Copy>
-                ) : null}
-              </View>
-            ) : null}
+              {venue && (venue.entry_notes_es || venue.parking_notes_es || venue.accessibility_notes_es) ? (
+                <ClubPanel>
+                  {[
+                    [es ? 'Al llegar' : 'On arrival', es ? venue.entry_notes_es : venue.entry_notes_en],
+                    [es ? 'Estacionamiento' : 'Parking', es ? venue.parking_notes_es : venue.parking_notes_en],
+                    [es ? 'Accesibilidad' : 'Accessibility', es ? venue.accessibility_notes_es : venue.accessibility_notes_en],
+                  ]
+                    .filter(([, body]) => Boolean(body && body.trim()))
+                    .map(([title, body]) => (
+                      <View key={title} style={{ gap: 2 }}>
+                        <ClubBody bold size={13}>
+                          {title}
+                        </ClubBody>
+                        <ClubBody muted size={13}>
+                          {body}
+                        </ClubBody>
+                      </View>
+                    ))}
+                </ClubPanel>
+              ) : null}
 
-            <View style={{ gap: 12 }}>
-              <Heading size={24}>{es ? 'El plan' : 'The plan'}</Heading>
-              <Copy size={16}>{es ? event.description_es : event.description_en}</Copy>
-              <Copy muted size={14}>
-                {es
-                  ? 'Puedes venir solo: el equipo te presenta y te sienta en una mesa con gente de tu nivel.'
-                  : 'Come on your own: the team introduces you and seats you with people at your level.'}
-              </Copy>
-            </View>
+              {notice ? <ClubNote tone="success">{notice}</ClubNote> : null}
+              <EventCommerce eventId={id} full={isFull && !seat?.holdExpiresAt} closed={isPast || isCancelled} />
+              {actionError ? <ClubNote tone="error">{actionError}</ClubNote> : null}
 
-            {notice ? (
-              <View style={{ backgroundColor: UI.tealLight, borderRadius: 16, padding: 14 }}>
-                <Copy bold size={13} style={{ color: UI.tealDarker }}>
-                  {notice}
-                </Copy>
-              </View>
-            ) : null}
-            {actionError ? <FieldError>{actionError}</FieldError> : null}
-
-            <Action
-              secondary
-              icon={CalendarPlus}
-              label={es ? 'Añadir a mi calendario' : 'Add to my calendar'}
-              onPress={() =>
-                void Linking.openURL(
-                  calendarUrl({
-                    title: es ? event.title_es : event.title_en,
-                    startsAt: event.starts_at,
-                    endsAt: event.ends_at,
-                    location: `${venueName}${area ? `, ${area}` : ''}`,
-                    details: es ? event.description_es : event.description_en,
-                  }),
-                )
-              }
-            />
-
-            {seat?.status === 'confirmed' && isPast ? (
-              <Action
-                secondary
-                icon={Users}
-                label={
-                  es ? 'Ver a quién conociste' : 'See who you met'
-                }
+              <ClubButton
+                quiet
+                style={{ alignSelf: 'flex-start' }}
+                label={es ? 'Añadir a mi calendario' : 'Add to my calendar'}
                 onPress={() =>
-                  router.push({ pathname: '/event-met/[id]', params: { id: event.id } })
+                  void Linking.openURL(
+                    calendarUrl({
+                      title: es ? event.title_es : event.title_en,
+                      startsAt: event.starts_at,
+                      endsAt: event.ends_at,
+                      location: `${venueName}${area ? `, ${area}` : ''}`,
+                      details: es ? event.description_es : event.description_en,
+                    }),
+                  )
                 }
               />
-            ) : null}
 
-            {!user ? (
-              <Copy muted size={13}>
-                {es
-                  ? 'Inicia sesión para reservar tu lugar. Puedes compartir este enlace con quien quieras.'
-                  : 'Sign in to reserve your seat. Share this link with anyone.'}
-              </Copy>
-            ) : null}
-          </>
-        )}
-      </AppScreen>
+              {seat?.status === 'confirmed' && isPast ? (
+                <ClubButton
+                  quiet
+                  style={{ alignSelf: 'flex-start' }}
+                  label={es ? 'Ver a quién conociste' : 'See who you met'}
+                  onPress={() =>
+                    router.push({ pathname: '/event-met/[id]', params: { id: event.id } })
+                  }
+                />
+              ) : null}
+
+              {!user ? (
+                <ClubBody muted size={13}>
+                  {es
+                    ? 'Inicia sesión para reservar tu lugar. Puedes compartir este enlace con quien quieras.'
+                    : 'Sign in to reserve your seat. Share this link with anyone.'}
+                </ClubBody>
+              ) : null}
+
+              <View style={{ height: 8 }} />
+            </View>
+          )}
+        </View>
+      </ScrollView>
 
       <ConfirmAction
         open={confirmOpen}
@@ -477,108 +432,74 @@ export default function EventDetailScreen() {
           void act();
         }}
       />
-      {event && !loading && !error ? (
-        <View style={{ backgroundColor: UI.surface, borderTopWidth: 1, borderTopColor: UI.border }}>
+
+      {event && !loading && !error && !(commerce.isLoading || commerce.error || commerce.data?.terms) ? (
+        <View
+          style={{
+            backgroundColor: CLUB.white,
+            borderTopWidth: 1,
+            borderTopColor: CLUB.line,
+            paddingBottom: insets.bottom,
+          }}
+        >
           <View
-            style={[layout.content, { paddingVertical: 14, paddingBottom: insets.bottom + 14 }]}
+            style={{
+              width: '100%',
+              maxWidth: 1140,
+              alignSelf: 'center',
+              paddingHorizontal: 16,
+              paddingVertical: 10,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
           >
-            {isCancelled ? (
-              <Action
-                secondary
-                icon={X}
-                label={es ? 'Ver otros encuentros' : 'See other meetups'}
-                onPress={() => router.replace('/(tabs)')}
-              />
-            ) : isPast ? (
-              <Action
-                secondary
-                icon={Clock}
-                label={es ? 'Este encuentro ya pasó' : 'This meetup already happened'}
-                disabled
-                onPress={() => undefined}
-              />
-            ) : (
-              <Action
-                secondary={seat?.status === 'confirmed'}
-                // Leaving a waitlist is the only thing to do there, but it is
-                // still a way out — it should not be the loudest button on the
-                // screen. Ghost keeps it reachable and quiet.
-                ghost={seat?.status === 'waitlisted'}
-                icon={
-                  seat?.status === 'confirmed'
-                    ? X
-                    : seat?.status === 'waitlisted'
-                      ? X
-                      : seat?.status === 'held'
-                        ? Check
-                        : CalendarDays
+            <View>
+              <ClubBody bold size={13}>
+                {event.rsvp_count}/{event.capacity} {es ? 'plazas' : 'spots'}
+              </ClubBody>
+            </View>
+            <Pressable
+              onPress={() => {
+                if (isCancelled) {
+                  router.replace('/events' as never);
+                  return;
                 }
-                disabled={pending}
-                label={
-                  pending
-                    ? es
-                      ? 'Actualizando…'
-                      : 'Updating…'
-                    : seat?.status === 'confirmed'
-                      ? es
-                        ? 'Cancelar reserva'
-                        : 'Cancel RSVP'
-                      : seat?.status === 'waitlisted'
-                        ? es
-                          ? 'Salir de la lista'
-                          : 'Leave waitlist'
-                        : seat?.status === 'held'
-                          ? es
-                            ? 'Confirmar mi lugar'
-                            : 'Confirm my seat'
-                          : !user
-                          ? es
-                            ? 'Inicia sesión para reservar'
-                            : 'Sign in to RSVP'
-                          : isFull
-                            ? es
-                              ? 'Unirme a la lista de espera'
-                              : 'Join the waitlist'
-                            : es
-                              ? 'Reservar mi lugar'
-                              : 'Reserve my seat'
-                }
-                onPress={() => requestAct()}
-              />
-            )}
+                if (!isPast) requestAct();
+              }}
+              disabled={pending || isPast}
+              accessibilityRole="button"
+              accessibilityLabel={ctaLabel}
+              style={({ pressed }) => ({
+                backgroundColor: quietCta ? CLUB.white : CLUB.lime,
+                borderWidth: quietCta ? 1 : 0,
+                borderColor: CLUB.line,
+                borderRadius: 11,
+                paddingVertical: 11,
+                paddingHorizontal: 16,
+                opacity: pending || isPast ? 0.6 : pressed ? 0.8 : 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              })}
+            >
+              {seat?.status === 'held' ? (
+                <Check size={16} color={CLUB.ink} strokeWidth={2.4} />
+              ) : seat?.status === 'confirmed' || seat?.status === 'waitlisted' ? (
+                <X size={16} color={CLUB.ink} strokeWidth={2.4} />
+              ) : isPast ? (
+                <Clock size={16} color={CLUB.ink} strokeWidth={2.4} />
+              ) : (
+                <CalendarPlus size={16} color={CLUB.ink} strokeWidth={2.4} />
+              )}
+              <ClubBody bold size={13}>
+                {ctaLabel}
+              </ClubBody>
+            </Pressable>
           </View>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-function Detail({
-  icon: Icon,
-  title,
-  body,
-  note,
-  action,
-}: {
-  icon: typeof Clock;
-  title: string;
-  body: string;
-  note?: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <View style={{ flexDirection: 'row', gap: 12 }}>
-      <Icon size={22} color={UI.tealDarker} />
-      <View style={{ flex: 1, gap: 4 }}>
-        <Copy bold>{title}</Copy>
-        <Copy size={14}>{body}</Copy>
-        {note ? (
-          <Copy muted size={13}>
-            {note}
-          </Copy>
-        ) : null}
-        {action ? <View style={{ marginTop: 6 }}>{action}</View> : null}
-      </View>
     </View>
   );
 }

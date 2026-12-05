@@ -12,7 +12,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useEffect } from 'react';
 import * as DevClient from 'expo-dev-client';
 import { HeroUINativeProvider } from 'heroui-native';
@@ -21,21 +21,35 @@ import { SplashScreen, Stack, useSegments } from 'expo-router';
 
 import { AuthRouteGuard } from '@/components/AuthRouteGuard';
 import { BackendConfigRequired } from '@/components/BackendConfigRequired';
+import { ClubDock, ClubHeader, CLUB, useWide } from '@/components/ClubChrome';
 import { InstallPrompt } from '@/components/InstallPrompt';
 import { AuthProvider } from '@/lib/auth';
 import { isBackendConfigured, missingBackendEnvVars } from '@/lib/backend';
 import { DataProvider } from '@/lib/data-provider';
 import { I18nProvider } from '@/lib/i18n';
 import { registerServiceWorker } from '@/lib/registerServiceWorker';
+import { useLiveUpdates } from '@/lib/useLiveUpdates';
 
 // The app is light-only.
 Uniwind.setTheme('light');
 
 void SplashScreen.preventAutoHideAsync();
 
+/** Mounts the revalidation loop; it draws nothing. */
+function LiveUpdates() {
+  useLiveUpdates();
+  return null;
+}
+
 export default function RootLayout() {
-  const segments = useSegments();
+  const segments = useSegments() as string[];
+  const wide = useWide();
   const isLaunchRoute = !segments[0];
+  // The club header is the same one on every signed-in screen, exactly as the
+  // prototype draws it: cream bar, wordmark, nav pills, language. The staff
+  // dashboard draws its own sidebar, so the member chrome stays out of it.
+  const inClub =
+    Boolean(segments[0]) && segments[0] !== '(auth)' && segments[0] !== 'staff';
   const [loaded, error] = useFonts({
     KaushanScript_400Regular,
     BricolageGrotesque_700Bold,
@@ -103,19 +117,32 @@ export default function RootLayout() {
           <I18nProvider>
             <HeroUINativeProvider>
               <AuthRouteGuard>
-                <Stack screenOptions={{ headerShown: false }}>
-                  <Stack.Screen name="index" />
-                  <Stack.Screen name="(auth)" />
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen name="e/[slug]" />
-                  <Stack.Screen name="event/[id]" />
-                  <Stack.Screen name="event-met/[id]" />
-                  <Stack.Screen name="people/index" />
-                  <Stack.Screen name="person/[id]" />
-                  <Stack.Screen name="chat/[id]" />
-                  <Stack.Screen name="settings/index" />
-                  <Stack.Screen name="staff" />
-                </Stack>
+                <View style={{ flex: 1, backgroundColor: CLUB.paper }}>
+                  <LiveUpdates />
+                  {inClub ? <ClubHeader /> : null}
+                  <View style={{ flex: 1 }}>
+                    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: CLUB.paper } }}>
+                      <Stack.Screen name="index" />
+                      <Stack.Screen name="(auth)" />
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="e/[slug]" />
+                      <Stack.Screen name="event/[id]" />
+                      <Stack.Screen name="event-met/[id]" />
+                      <Stack.Screen name="people/index" />
+                      <Stack.Screen name="person/[id]" />
+                      <Stack.Screen name="chat/[id]" />
+                      <Stack.Screen name="settings/index" />
+                      <Stack.Screen name="staff" />
+                    </Stack>
+                  </View>
+                  {/* The prototype's dock is the only navigation on a phone, so
+                      it stays on every club screen; the two screens that own
+                      their bottom edge (an event's reserve bar, a chat's
+                      composer) are the exception. */}
+                  {inClub && !wide && !['event', 'chat', 'e'].includes(segments[0]) ? (
+                    <ClubDock />
+                  ) : null}
+                </View>
               </AuthRouteGuard>
               {!isLaunchRoute && <InstallPrompt />}
             </HeroUINativeProvider>

@@ -1,35 +1,42 @@
 import { useState } from 'react';
 import {
-  ImageBackground,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { FieldError, Input, Label, TextField } from 'heroui-native';
 import { StatusBar } from 'expo-status-bar';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { ArrowRight, Mail } from 'lucide-react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import welcomeBackground from '@/assets/images/auth-beach.png';
-import { LanguageToggle } from '@/components/LanguageToggle';
-import { NomadaLingoWordmark } from '@/components/NomadaLingoLogo';
-import { Action, Copy, Heading, UI, layout } from '@/components/Coastal';
+import {
+  CLUB,
+  COVER_NETWORK,
+  ClubBrand,
+  ClubButton,
+  ClubPill,
+} from '@/components/ClubChrome';
 import { BRAND_FONTS } from '@/lib/brand';
 import { requestEmailCode } from '@/lib/auth-actions';
+import { nextHref, safeNext } from '@/lib/navigation';
 import { signInWithApple } from '@/lib/social-auth';
 import { useI18n } from '@/lib/i18n';
 
 type EntryMode = 'signup' | 'signin' | null;
 export default function SignInScreen() {
-  const { language } = useI18n();
+  const { language, setLanguage } = useI18n();
   const es = language === 'es';
+  // Where the member was headed before signing in: a payment return page, a
+  // venue perk, the Club Pass. Dropping it would lose a checkout reference.
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const returnTo = safeNext(next);
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const wide = width >= 900;
   const [mode, setMode] = useState<EntryMode>(null);
   const [email, setEmail] = useState('');
@@ -68,7 +75,10 @@ export default function SignInScreen() {
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.push({ pathname: '/(auth)/verify', params: { email: email.trim() } });
+      router.push({
+        pathname: '/(auth)/verify',
+        params: returnTo ? { email: email.trim(), next: returnTo } : { email: email.trim() },
+      });
     } catch (caught) {
       showError(
         caught instanceof Error
@@ -86,7 +96,7 @@ export default function SignInScreen() {
     setSocialProvider('apple');
     try {
       const completed = await signInWithApple();
-      if (completed) router.replace('/');
+      if (completed) router.replace(nextHref(returnTo, '/'));
     } catch (caught) {
       showError(
         caught instanceof Error
@@ -106,179 +116,174 @@ export default function SignInScreen() {
   };
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: UI.ink }}
+      style={{ flex: 1, backgroundColor: CLUB.paper }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {/* Expo StatusBar uses a string style enum, not a React Native style object. */}
       {/* eslint-disable-next-line react/style-prop-object */}
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         bounces={false}
-        contentContainerStyle={{ flexGrow: 1, flexDirection: wide ? 'row' : 'column' }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: 'center',
+          padding: 16,
+          paddingTop: insets.top + 16,
+          paddingBottom: insets.bottom + 24,
+        }}
       >
-        <ImageBackground
-          source={welcomeBackground}
-          resizeMode="cover"
-          imageStyle={{ width: '100%', height: '100%' }}
+        <View
           style={{
-            width: wide ? '55%' : '100%',
-            height: 'auto',
-            minHeight: wide ? height : mode ? 270 : 400,
-            flexGrow: wide ? 0 : 1,
+            width: '100%',
+            maxWidth: 1140,
+            alignSelf: 'center',
+            flexDirection: wide ? 'row' : 'column',
+            alignItems: wide ? 'center' : 'stretch',
+            gap: wide ? 48 : 22,
           }}
         >
-          <View
-            style={{ position: 'absolute', inset: 0, backgroundColor: UI.ink, opacity: 0.55 }}
-          />
-          <View
-            style={[
-              layout.content,
-              {
-                flex: 1,
-                justifyContent: 'space-between',
-                paddingTop: insets.top + 20,
-                gap: 60,
-                paddingBottom: 32,
-              },
-            ]}
-          >
+          <View style={{ flex: 1, gap: 18, maxWidth: wide ? 520 : undefined }}>
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 8,
+                gap: 12,
               }}
             >
-              <NomadaLingoWordmark
-                size={24}
-                tint={UI.onDark}
-                pinFill={UI.tealLight}
-                style={{ flexShrink: 1 }}
+              <ClubBrand size={24} />
+              <ClubPill
+                label={es ? 'EN' : 'ES'}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setLanguage(es ? 'en' : 'es');
+                }}
               />
-              <LanguageToggle onDark />
             </View>
-            <View style={{ gap: 16 }}>
-              <Heading size={wide ? 54 : mode ? 34 : width < 360 ? 38 : 46} light>
-                {es ? 'Dos idiomas.\nUn coro.' : 'Two languages.\nOne community.'}
-              </Heading>
-              <Copy light size={17}>
-                {es
-                  ? 'Gente real. Conversaciones en Punta Cana.'
-                  : 'Real people. Conversations in Punta Cana.'}
-              </Copy>
+
+            <Text
+              allowFontScaling={false}
+              style={{
+                fontFamily: BRAND_FONTS.display,
+                fontSize: wide ? 54 : 38,
+                lineHeight: (wide ? 54 : 38) * 1.06,
+                letterSpacing: wide ? -1.8 : -1.2,
+                color: CLUB.ink,
+              }}
+            >
+              {es ? 'Entra o crea\ntu cuenta.' : 'Sign in or\ncreate an account.'}
+            </Text>
+            <Text
+              style={{
+                fontFamily: BRAND_FONTS.body,
+                fontSize: 16,
+                lineHeight: 24,
+                color: CLUB.muted,
+              }}
+            >
+              {es
+                ? 'Intercambios y encuentros de idiomas en Punta Cana. Gente real, mesas reales.'
+                : 'Language exchanges and meetups in Punta Cana. Real people, real tables.'}
+            </Text>
+
+            <View style={{ gap: 10, marginTop: 6 }}>
+              {mode ? (
+                <>
+                  <TextField isInvalid={Boolean(error)}>
+                    <Label>{es ? 'Correo electrónico' : 'Email address'}</Label>
+                    <Input
+                      autoCapitalize="none"
+                      autoComplete="email"
+                      keyboardType="email-address"
+                      placeholder={es ? 'tu@correo.com' : 'you@email.com'}
+                      value={email}
+                      onChangeText={setEmail}
+                      onSubmitEditing={() => void submit()}
+                      style={{
+                        minHeight: 48,
+                        borderRadius: 11,
+                        borderWidth: 1,
+                        borderColor: CLUB.line,
+                        backgroundColor: CLUB.white,
+                        paddingHorizontal: 13,
+                        fontFamily: BRAND_FONTS.body,
+                        fontSize: 15,
+                      }}
+                    />
+                    {error ? <FieldError>{error}</FieldError> : null}
+                  </TextField>
+                  <ClubButton
+                    label={
+                      isSubmitting
+                        ? es
+                          ? 'Enviando…'
+                          : 'Sending…'
+                        : es
+                          ? 'Recibir código'
+                          : 'Send code'
+                    }
+                    disabled={isSubmitting || !email.trim()}
+                    onPress={() => void submit()}
+                    style={{ alignSelf: 'stretch' }}
+                  />
+                  <ClubButton
+                    quiet
+                    label={es ? 'Volver' : 'Back'}
+                    disabled={isSubmitting}
+                    onPress={() => choose(null)}
+                    style={{ alignSelf: 'stretch' }}
+                  />
+                </>
+              ) : (
+                <>
+                  <ClubButton
+                    label={es ? 'Crear cuenta' : 'Create account'}
+                    onPress={() => choose('signup')}
+                    style={{ alignSelf: 'stretch' }}
+                  />
+                  <ClubButton
+                    quiet
+                    label={es ? 'Ya tengo cuenta' : 'I have an account'}
+                    disabled={Boolean(socialProvider)}
+                    onPress={() => choose('signin')}
+                    style={{ alignSelf: 'stretch' }}
+                  />
+                  {Platform.OS === 'ios' ? (
+                    <View
+                      pointerEvents={socialProvider ? 'none' : 'auto'}
+                      style={{ opacity: socialProvider ? 0.6 : 1 }}
+                    >
+                      {/* Apple's guidelines require their own button: the Apple
+                          logo plus the approved wording. A styled app button
+                          without the logo is a common App Review rejection. */}
+                      <AppleAuthentication.AppleAuthenticationButton
+                        buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                        buttonStyle={
+                          AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE
+                        }
+                        cornerRadius={11}
+                        style={{ width: '100%', height: 48 }}
+                        onPress={() => void submitApple()}
+                      />
+                    </View>
+                  ) : null}
+                  {error ? <FieldError>{error}</FieldError> : null}
+                </>
+              )}
             </View>
           </View>
-        </ImageBackground>
-        <View
-          style={{
-            backgroundColor: UI.background,
-            borderTopLeftRadius: wide ? 0 : 32,
-            borderTopRightRadius: wide ? 0 : 32,
-            marginTop: wide ? 0 : -16,
-            flex: wide ? 1 : undefined,
-            justifyContent: wide ? 'center' : undefined,
-          }}
-        >
-          <Animated.View
-            key={mode || 'welcome'}
-            entering={FadeIn.duration(160)}
-            exiting={FadeOut.duration(100)}
-            style={[
-              layout.content,
-              {
-                maxWidth: wide ? 440 : 760,
-                paddingTop: 30,
-                paddingBottom: insets.bottom + 26,
-                gap: 18,
-              },
-            ]}
-          >
-            <Heading size={27}>
-              {mode
-                ? mode === 'signup'
-                  ? es
-                    ? 'Crea tu cuenta'
-                    : 'Create your account'
-                  : es
-                    ? 'Qué bueno verte'
-                    : 'Welcome back'
-                : es
-                  ? 'Tu comunidad te espera'
-                  : 'Find your community'}
-            </Heading>
-            {mode ? (
-              <>
-                <TextField isInvalid={Boolean(error)}>
-                  <Label>{es ? 'Correo electrónico' : 'Email address'}</Label>
-                  <Input
-                    autoCapitalize="none"
-                    autoComplete="email"
-                    keyboardType="email-address"
-                    placeholder={es ? 'tu@correo.com' : 'you@email.com'}
-                    value={email}
-                    onChangeText={setEmail}
-                    style={{ minHeight: 56, borderRadius: 16, fontFamily: BRAND_FONTS.body }}
-                    onSubmitEditing={() => void submit()}
-                  />
-                  {error ? <FieldError>{error}</FieldError> : null}
-                </TextField>
-                <Action
-                  label={
-                    isSubmitting
-                      ? es
-                        ? 'Enviando…'
-                        : 'Sending…'
-                      : es
-                        ? 'Recibir código'
-                        : 'Send code'
-                  }
-                  icon={Mail}
-                  disabled={isSubmitting || !email.trim()}
-                  onPress={() => void submit()}
-                />
-                <Action
-                  ghost
-                  label={es ? 'Volver' : 'Back'}
-                  onPress={() => choose(null)}
-                  disabled={isSubmitting}
-                />
-              </>
-            ) : (
-              <>
-                <Action
-                  label={es ? 'Crear cuenta' : 'Create account'}
-                  icon={ArrowRight}
-                  onPress={() => choose('signup')}
-                />
-                <Action
-                  secondary
-                  label={es ? 'Ya tengo cuenta' : 'I have an account'}
-                  disabled={Boolean(socialProvider)}
-                  onPress={() => choose('signin')}
-                />
-                {Platform.OS === 'ios' ? (
-                  <View
-                    pointerEvents={socialProvider ? 'none' : 'auto'}
-                    style={{ opacity: socialProvider ? 0.6 : 1 }}
-                  >
-                    {/* Apple's guidelines require their own button: the Apple logo
-                        plus the approved wording. A styled app button without the
-                        logo is a common App Review rejection. */}
-                    <AppleAuthentication.AppleAuthenticationButton
-                      buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-                      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
-                      cornerRadius={18}
-                      style={{ width: '100%', height: 54 }}
-                      onPress={() => void submitApple()}
-                    />
-                  </View>
-                ) : null}
-                {error ? <FieldError>{error}</FieldError> : null}
-              </>
-            )}
-          </Animated.View>
+
+          <Image
+            source={COVER_NETWORK}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+            style={{
+              width: wide ? 520 : '100%',
+              height: wide ? 560 : 220,
+              borderRadius: 17,
+            }}
+          />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

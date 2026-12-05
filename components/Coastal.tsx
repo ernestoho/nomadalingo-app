@@ -1,6 +1,6 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { Avatar, Button, Card, Chip, PressableFeedback, Typography } from 'heroui-native';
+import { Avatar, Button, Card, PressableFeedback, Typography } from 'heroui-native';
 import { ArrowRight, ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { BRAND_COLORS as C, BRAND_FONTS as F } from '@/lib/brand';
 import { languageLabel } from '@/lib/labels';
@@ -8,33 +8,37 @@ import type { AppLanguage } from '@/lib/i18n';
 
 export const UI = {
   ...C,
-  background: '#F5F8F8',
-  border: '#D8E4E5',
-  muted: '#52697D',
-  coralLight: '#FBE9E3',
-  goldLight: '#F5EADB',
+  background: C.sand,
+  border: C.line,
+  muted: C.muted,
+  hotLight: '#FBE9E3',
+  dangerSoft: '#FAE7DE',
+  goldLight: C.lime,
   // A seat that needs an answer. Warm, but not the passive gold of the
   // waitlist: this one is a deadline.
   holdLight: '#FBEBD2',
   holdInk: '#8A4B12',
-  danger: '#B63132',
+  danger: '#81291E',
 } as const;
 /** The gutter every screen uses, so full-bleed rows can cancel it exactly. */
-export const SCREEN_PADDING = 22;
+export const SCREEN_PADDING = 16;
 export const layout = {
   content: {
     width: '100%',
-    maxWidth: 760,
+    // The prototype centres a 1140 frame inside a 16 gutter, so the column is
+    // 1140 wide. Padding inside a 1140 cap would have made every card 32px
+    // narrower than the reference.
+    maxWidth: 1172,
     alignSelf: 'center',
     padding: SCREEN_PADDING,
-    gap: 24,
-    paddingBottom: 36,
+    gap: 15,
+    paddingBottom: 35,
   },
   screen: { flex: 1, backgroundColor: UI.background },
 } satisfies Record<string, ViewStyle>;
 export function Heading({
   children,
-  size = 30,
+  size = 36,
   light = false,
   style,
 }: PropsWithChildren<{ size?: number; light?: boolean; style?: StyleProp<TextStyle> }>) {
@@ -45,8 +49,10 @@ export function Heading({
         {
           fontFamily: F.display,
           fontSize: size,
-          lineHeight: size * 1.18,
-          letterSpacing: -0.7,
+          lineHeight: size * 1.08,
+          // The prototype sets headlines tight enough that the words read as
+          // one shape rather than as letters in a row.
+          letterSpacing: size >= 30 ? -1.3 : -0.5,
           color: light ? C.onDark : C.ink,
         },
         style,
@@ -102,10 +108,10 @@ export function Pill({ label, onDark = false }: { label: string; onDark?: boolea
         borderRadius: 999,
         paddingHorizontal: 11,
         paddingVertical: 5,
-        backgroundColor: onDark ? 'rgba(255,255,255,0.14)' : C.tealLight,
+        backgroundColor: onDark ? 'rgba(255,254,248,0.16)' : C.lime,
       }}
     >
-      <Copy size={12} bold light={onDark} style={onDark ? undefined : { color: C.tealDarker }}>
+      <Copy size={12} bold light={onDark} style={onDark ? undefined : { color: C.ink }}>
         {label}
       </Copy>
     </View>
@@ -114,7 +120,7 @@ export function Pill({ label, onDark = false }: { label: string; onDark?: boolea
 export function ScreenHeading({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 }}>
-      <Heading style={{ flex: 1 }} size={34}>
+      <Heading style={{ flex: 1 }} size={36}>
         {title}
       </Heading>
       {action}
@@ -125,11 +131,12 @@ export function Panel({ children, navy = false }: PropsWithChildren<{ navy?: boo
   return (
     <Card
       style={{
-        padding: 24,
-        gap: 18,
-        borderRadius: 28,
+        padding: 18,
+        gap: 12,
+        borderRadius: 16,
         backgroundColor: navy ? C.ink : C.surface,
-        borderWidth: 0,
+        borderWidth: navy ? 0 : 1,
+        borderColor: C.line,
       }}
     >
       {children}
@@ -155,45 +162,33 @@ export function Action({
   icon?: LucideIcon;
   compact?: boolean;
 }) {
+  const filled = !secondary && !ghost;
+  // Filled actions are lime with ink on top: the prototype's one loud colour.
+  // Everything else is a cream chip with a hairline, so a page of quiet
+  // actions still reads as paper rather than as a stack of buttons.
+  const background = danger && !ghost ? UI.danger : filled ? C.lime : ghost ? 'transparent' : C.surface;
+  const foreground = danger && !ghost ? C.onDark : filled ? C.ink : danger ? UI.danger : C.ink;
   return (
     <Button
       onPress={onPress}
       isDisabled={disabled}
-      variant={
-        danger && ghost
-          ? 'ghost'
-          : danger
-            ? 'danger'
-            : ghost
-              ? 'ghost'
-              : secondary
-                ? 'secondary'
-                : 'primary'
-      }
-      style={{ minHeight: compact ? 44 : 54, borderRadius: 18 }}
+      variant={danger && !ghost ? 'danger' : 'primary'}
+      style={{
+        minHeight: compact ? 38 : 44,
+        borderRadius: 11,
+        paddingHorizontal: 14,
+        backgroundColor: background,
+        borderWidth: filled || ghost ? 0 : 1,
+        borderColor: C.line,
+      }}
     >
-      {Icon ? (
-        <Icon
-          size={20}
-          strokeWidth={2}
-          color={
-            danger && ghost
-              ? UI.danger
-              : danger || (!secondary && !ghost)
-                ? C.onDark
-                : C.tealDarker
-          }
-        />
-      ) : null}
+      {Icon ? <Icon size={compact ? 16 : 18} strokeWidth={2} color={foreground} /> : null}
       <Button.Label
         style={{
           fontFamily: F.bold,
-          fontSize: compact ? 14 : 16,
+          fontSize: compact ? 13 : 14,
           flexShrink: 1,
-          // A destructive action repeated on every row of a list must not be
-          // the loudest colour on the page. Ghost + danger keeps the weight of
-          // the word and drops the weight of the fill.
-          color: danger && ghost ? UI.danger : undefined,
+          color: foreground,
         }}
       >
         {label}
@@ -201,7 +196,9 @@ export function Action({
     </Button>
   );
 }
-const avatarColors = [C.tealLight, UI.coralLight, UI.goldLight] as const;
+// Three tints from the club palette. A pink avatar was the last coral left on
+// the profile screens and it read as a different brand.
+const avatarColors = [C.lime, '#EDEFE2', '#E4EAD8'] as const;
 export function ProfileAvatar({
   name,
   id = '',
@@ -258,19 +255,29 @@ export function LanguageChips({
   accent?: boolean;
   language: AppLanguage;
 }) {
+  // Drawn by hand rather than with Chip: the heroui accent pair is lime on
+  // lime once the theme moves to the club palette, and a chip whose label is
+  // the same colour as its fill is not a chip.
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
       {values.map((value) => (
-        <Chip
+        <View
           key={value}
-          variant="soft"
-          color={accent ? 'accent' : 'default'}
-          style={{ maxWidth: '100%' }}
+          style={{
+            backgroundColor: accent ? C.lime : C.sand,
+            borderRadius: 30,
+            paddingHorizontal: 11,
+            paddingVertical: 5,
+            maxWidth: '100%',
+          }}
         >
-          <Chip.Label numberOfLines={1} style={{ fontFamily: F.medium }}>
+          <Typography
+            numberOfLines={1}
+            style={{ fontFamily: F.medium, fontSize: 13, color: C.ink }}
+          >
             {languageLabel(value, language)}
-          </Chip.Label>
-        </Chip>
+          </Typography>
+        </View>
       ))}
     </View>
   );
@@ -332,16 +339,47 @@ export function SectionHeading({
   action?: string;
   onPress?: () => void;
 }) {
+  // Only the staff dashboard calls this, and the dashboard sits next to club
+  // screens: the section heading has to be the same face as a page title, not
+  // the display face the member screens use for their biggest line.
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <Heading size={22} style={{ flex: 1 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 }}>
+      <Typography
+        accessibilityRole="header"
+        allowFontScaling={false}
+        style={{
+          flex: 1,
+          fontFamily: F.heavy,
+          fontSize: 24,
+          lineHeight: 28,
+          letterSpacing: -0.6,
+          color: C.ink,
+        }}
+      >
         {title}
-      </Heading>
+      </Typography>
       {action && onPress ? (
-        <Button size="sm" variant="ghost" onPress={onPress}>
-          <Button.Label style={{ fontFamily: F.bold }}>{action}</Button.Label>
-          <ArrowRight size={17} color={C.tealDarker} />
-        </Button>
+        <PressableFeedback
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={action}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 5,
+            borderWidth: 1,
+            borderColor: C.line,
+            borderRadius: 30,
+            backgroundColor: C.surface,
+            paddingVertical: 6,
+            paddingHorizontal: 11,
+          }}
+        >
+          <Typography style={{ fontFamily: F.bold, fontSize: 12, color: C.ink }}>
+            {action}
+          </Typography>
+          <ArrowRight size={14} color={C.ink} />
+        </PressableFeedback>
       ) : null}
     </View>
   );

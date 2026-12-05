@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { CalendarDays, CalendarPlus, Check, MapPin, X, type LucideIcon } from 'lucide-react-native';
-import { Button } from 'heroui-native';
 
-import { AppScreen } from '@/components/AppScreen';
+import { CLUB, ClubPage, ClubPill, ClubTitle, useWide } from '@/components/ClubChrome';
+import { BRAND_FONTS as F } from '@/lib/brand';
 import { ConfirmAction } from '@/components/ConfirmAction';
-import { UI } from '@/components/Coastal';
-import { EventCard } from '@/components/EventCard';
+import { PaymentHistory } from '@/components/Commerce';
+import { ClubEventCard } from '@/components/ClubEventCard';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
+import { commerceEnabled, useMyPayments } from '@/lib/data/commerce';
 import { useMeetupActions, useMyEvents, type MyEvent } from '@/lib/data/meetups';
 import { useI18n } from '@/lib/i18n';
 import { calendarUrl, eventDateTime, mapsUrl } from '@/lib/time';
@@ -20,10 +21,25 @@ export default function MyEventsScreen() {
   const { user } = useAuth();
   const { language } = useI18n();
   const es = language === 'es';
+  const wide = useWide();
   const [segment, setSegment] = useState<Segment>('upcoming');
   const query = useMyEvents(user?.id);
+  const payments = useMyPayments();
   const { cancelRsvp, leaveWaitlist, confirmSeat } = useMeetupActions();
   useRefreshOnFocus(query.refetch);
+
+  // A seat backed by an open checkout is not cancelled or confirmed through the
+  // legacy RPCs — the server refuses both. Its lifecycle lives in the payment
+  // card above; these rows only keep directions, calendar and status.
+  const paymentLockedEvents = useMemo(
+    () =>
+      new Set(
+        (payments.data ?? [])
+          .filter((checkout) => !['cancelled', 'expired', 'refunded'].includes(checkout.state))
+          .map((checkout) => checkout.event_id),
+      ),
+    [payments.data],
+  );
 
   const groups = useMemo(() => {
     const now = Date.now();
@@ -68,11 +84,9 @@ export default function MyEventsScreen() {
   const leavingWaitlist = pendingCancel?.status === 'waitlisted';
 
   return (
-    <AppScreen
-      refreshing={query.isRefetching}
-      onRefresh={() => void query.refetch()}
-      title={es ? 'Mis eventos' : 'My events'}
-    >
+    <ClubPage refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
+      <ClubTitle>{es ? 'Mis reservas' : 'My bookings'}</ClubTitle>
+      <PaymentHistory />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <SegmentButton
           label={es ? 'Próximos' : 'Upcoming'}
@@ -121,16 +135,18 @@ export default function MyEventsScreen() {
           }
         />
       ) : (
-        <View style={{ gap: 20 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
           {rows.map((row) => (
-            <MyEventRow
-              key={row.event.id}
-              row={row}
-              language={language}
-              busy={busy}
-              onCancel={() => setPendingCancel(row)}
-              onConfirm={() => confirmSeat.mutate(row.event.id)}
-            />
+            <View key={row.event.id} style={{ width: wide ? '32%' : '100%' }}>
+              <MyEventRow
+                row={row}
+                language={language}
+                busy={busy}
+                paymentLocked={commerceEnabled && paymentLockedEvents.has(row.event.id)}
+                onCancel={() => setPendingCancel(row)}
+                onConfirm={() => confirmSeat.mutate(row.event.id)}
+              />
+            </View>
           ))}
         </View>
       )}
@@ -177,7 +193,7 @@ export default function MyEventsScreen() {
         }
         onConfirm={confirmCancel}
       />
-    </AppScreen>
+    </ClubPage>
   );
 }
 
@@ -185,12 +201,14 @@ function MyEventRow({
   row,
   language,
   busy,
+  paymentLocked,
   onCancel,
   onConfirm,
 }: {
   row: MyEvent;
   language: 'es' | 'en';
   busy: boolean;
+  paymentLocked: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -201,7 +219,7 @@ function MyEventRow({
 
   return (
     <View style={{ gap: 10 }}>
-      <EventCard
+      <ClubEventCard
         event={event}
         language={language}
         state={
@@ -226,7 +244,7 @@ function MyEventRow({
         }
       />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        {row.status === 'held' ? (
+        {row.status === 'held' && !paymentLocked ? (
           <SmallAction
             icon={Check}
             label={es ? 'Confirmar lugar' : 'Confirm seat'}
@@ -262,7 +280,7 @@ function MyEventRow({
             )
           }
         />
-        {!isPast ? (
+        {!isPast && !paymentLocked ? (
           <SmallAction
             icon={X}
             label={
@@ -280,6 +298,19 @@ function MyEventRow({
           />
         ) : null}
       </View>
+      {paymentLocked && !isPast ? (
+        <Text
+          style={{
+            fontFamily: F.body,
+            fontSize: 12,
+            color: CLUB.muted,
+          }}
+        >
+          {es
+            ? 'Esta entrada se confirma y se cancela desde «Entradas y pagos».'
+            : 'This ticket is confirmed and cancelled under “Tickets and payments”.'}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -298,21 +329,36 @@ function SmallAction({
   disabled?: boolean;
 }) {
   return (
-    <Button
-      size="sm"
-      variant="secondary"
-      isDisabled={disabled}
+    <Pressable
       onPress={onPress}
-      style={{ minHeight: 40, borderRadius: 999 }}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        minHeight: 34,
+        paddingHorizontal: 12,
+        borderRadius: 30,
+        borderWidth: 1,
+        borderColor: CLUB.line,
+        backgroundColor: CLUB.white,
+        opacity: disabled ? 0.55 : pressed ? 0.75 : 1,
+      })}
     >
-      <Icon size={15} strokeWidth={2.2} color={danger ? UI.danger : UI.tealDarker} />
-      <Button.Label
-        style={{ fontSize: 12.5, color: danger ? UI.danger : UI.ink }}
+      <Icon size={15} strokeWidth={2.2} color={danger ? CLUB.danger : CLUB.ink} />
+      <Text
         numberOfLines={1}
+        style={{
+          fontFamily: F.bold,
+          fontSize: 12,
+          color: danger ? CLUB.danger : CLUB.ink,
+        }}
       >
         {label}
-      </Button.Label>
-    </Button>
+      </Text>
+    </Pressable>
   );
 }
 
@@ -328,15 +374,10 @@ function SegmentButton({
   onPress: () => void;
 }) {
   return (
-    <Button
-      size="sm"
-      variant={active ? 'primary' : 'secondary'}
+    <ClubPill
+      label={`${label}${count ? ` · ${count}` : ''}`}
+      selected={active}
       onPress={onPress}
-      style={{ flex: 1, minHeight: 42, borderRadius: 999 }}
-    >
-      <Button.Label numberOfLines={1} style={{ fontSize: 12.5 }}>
-        {label} {count ? `· ${count}` : ''}
-      </Button.Label>
-    </Button>
+    />
   );
 }

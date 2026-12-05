@@ -1,12 +1,20 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { FieldError } from 'heroui-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Eye, EyeOff, MessageCircle, Users } from 'lucide-react-native';
+import { Eye, EyeOff, Users } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 
 import { AppScreen } from '@/components/AppScreen';
-import { Action, Copy, Heading, LanguageChips, ProfileAvatar, UI } from '@/components/Coastal';
+import {
+  CLUB,
+  ClubBody,
+  ClubButton,
+  ClubKicker,
+  ClubNote,
+  ClubPanel,
+  ClubTitle,
+} from '@/components/ClubChrome';
+import { LanguageChips, ProfileAvatar } from '@/components/Coastal';
 import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
@@ -84,7 +92,7 @@ export default function EventMetScreen() {
       <RouteHeader
         title={es ? 'A quién conociste' : 'Who you met'}
         fallback="/(tabs)/my-events"
-        fallbackLabel={es ? 'Mis eventos' : 'My events'}
+        fallbackLabel={es ? 'Mis reservas' : 'My bookings'}
       />
 
       {loading || error || !event ? (
@@ -93,18 +101,14 @@ export default function EventMetScreen() {
           error={Boolean(error)}
           icon={Users}
           message={error?.message || (es ? 'Encuentro no disponible.' : 'Meetup unavailable.')}
-          actionLabel={error ? (es ? 'Reintentar' : 'Retry') : es ? 'Mis eventos' : 'My events'}
-          onAction={() =>
-            error ? void refresh() : router.replace('/(tabs)/my-events')
-          }
+          actionLabel={error ? (es ? 'Reintentar' : 'Retry') : es ? 'Mis reservas' : 'My bookings'}
+          onAction={() => (error ? void refresh() : router.replace('/(tabs)/my-events'))}
         />
       ) : (
         <>
           <View style={{ gap: 6 }}>
-            <Heading size={30}>{es ? 'A quién conociste' : 'Who you met'}</Heading>
-            <Copy muted size={14}>
-              {es ? event.title_es : event.title_en}
-            </Copy>
+            <ClubTitle>{es ? 'A quién conociste' : 'Who you met'}</ClubTitle>
+            <ClubBody muted>{es ? event.title_es : event.title_en}</ClubBody>
           </View>
 
           {!attended ? (
@@ -118,58 +122,70 @@ export default function EventMetScreen() {
             />
           ) : (
             <>
-              <View
-                style={{
-                  backgroundColor: optedIn ? UI.tealLight : UI.surface,
-                  borderRadius: 22,
-                  padding: 20,
-                  gap: 12,
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  {optedIn ? (
-                    <Eye size={20} color={UI.tealDarker} />
-                  ) : (
-                    <EyeOff size={20} color={UI.muted} />
-                  )}
-                  <Copy bold style={optedIn ? { color: UI.tealDarker } : undefined}>
-                    {optedIn
-                      ? es
-                        ? 'Eres visible para quienes asistieron'
-                        : "You're visible to attendees"
-                      : es
-                        ? 'No eres visible para nadie'
-                        : "You're not visible to anyone"}
-                  </Copy>
+              {/* Lime marks the state, not the panel: a full lime block would be
+                  the loudest thing on a screen whose one real action is a
+                  button. The tile carries the colour instead. */}
+              <ClubPanel style={{ gap: 11 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+                  <View
+                    style={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: 12,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: optedIn ? CLUB.lime : CLUB.paper,
+                      borderWidth: optedIn ? 0 : 1,
+                      borderColor: CLUB.line,
+                    }}
+                  >
+                    {optedIn ? (
+                      <Eye size={19} strokeWidth={2.2} color={CLUB.ink} />
+                    ) : (
+                      <EyeOff size={19} strokeWidth={2.2} color={CLUB.muted} />
+                    )}
+                  </View>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <ClubKicker>{optedIn ? 'VISIBLE' : es ? 'OCULTO' : 'HIDDEN'}</ClubKicker>
+                    <ClubBody bold size={16}>
+                      {optedIn
+                        ? es
+                          ? 'Eres visible para quienes asistieron'
+                          : "You're visible to attendees"
+                        : es
+                          ? 'No eres visible para nadie'
+                          : "You're not visible to anyone"}
+                    </ClubBody>
+                  </View>
                 </View>
-                <Copy size={14} muted={!optedIn} style={optedIn ? { color: UI.tealDarker } : undefined}>
+                <ClubBody muted={!optedIn} size={14}>
                   {es
                     ? 'Si te muestras, los demás asistentes pueden enviarte una solicitud de conversación. Tú decides si la aceptas.'
                     : 'If you show yourself, other attendees can send you a chat request. You decide whether to accept.'}
-                </Copy>
-                <Action
-                  compact
-                  secondary={optedIn}
-                  disabled={setOptIn.isPending}
-                  icon={optedIn ? EyeOff : Eye}
-                  label={
-                    setOptIn.isPending
-                      ? es
-                        ? 'Guardando…'
-                        : 'Saving…'
-                      : optedIn
+                </ClubBody>
+                <View style={{ alignSelf: 'flex-start' }}>
+                  <ClubButton
+                    quiet={optedIn}
+                    disabled={setOptIn.isPending}
+                    label={
+                      setOptIn.isPending
                         ? es
-                          ? 'Dejar de ser visible'
-                          : 'Stop being visible'
-                        : es
-                          ? 'Mostrarme a los asistentes'
-                          : 'Show me to attendees'
-                  }
-                  onPress={() => void toggle(!optedIn)}
-                />
-              </View>
+                          ? 'Guardando…'
+                          : 'Saving…'
+                        : optedIn
+                          ? es
+                            ? 'Dejar de ser visible'
+                            : 'Stop being visible'
+                          : es
+                            ? 'Mostrarme a los asistentes'
+                            : 'Show me to attendees'
+                    }
+                    onPress={() => void toggle(!optedIn)}
+                  />
+                </View>
+              </ClubPanel>
 
-              {actionError ? <FieldError>{actionError}</FieldError> : null}
+              {actionError ? <ClubNote tone="error">{actionError}</ClubNote> : null}
 
               {optedIn ? (
                 peopleQuery.isLoading || peopleQuery.error ? (
@@ -196,50 +212,49 @@ export default function EventMetScreen() {
                     onAction={() => void peopleQuery.refetch()}
                   />
                 ) : (
-                  <View style={{ gap: 14 }}>
+                  <View style={{ gap: 12 }}>
                     {(peopleQuery.data ?? []).map((person) => (
-                      <View
-                        key={person.user_id}
-                        style={{
-                          backgroundColor: UI.surface,
-                          borderRadius: 24,
-                          padding: 20,
-                          gap: 14,
-                        }}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                          <ProfileAvatar name={person.display_name} id={person.user_id} size={54} />
-                          <View style={{ flex: 1, gap: 3 }}>
-                            <Copy bold size={16}>
+                      <ClubPanel key={person.user_id}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }}>
+                          <ProfileAvatar name={person.display_name} id={person.user_id} size={50} />
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <ClubBody bold size={16} lines={1}>
                               {person.display_name}
-                            </Copy>
-                            <Copy muted size={13} lines={2}>
+                            </ClubBody>
+                            <ClubBody muted size={13} lines={2}>
                               {person.bio || (es ? 'Sin bio todavía' : 'No bio yet')}
-                            </Copy>
+                            </ClubBody>
                           </View>
                         </View>
-                        <LanguageChips accent values={person.learning_languages} language={language} />
-                        <Action
-                          compact
-                          secondary={sentTo === person.user_id}
-                          disabled={requestChat.isPending || sentTo === person.user_id}
-                          icon={MessageCircle}
-                          label={
-                            sentTo === person.user_id
-                              ? es
-                                ? 'Solicitud enviada'
-                                : 'Request sent'
-                              : requestChat.isPending && requestChat.variables === person.user_id
+                        <View style={{ gap: 6 }}>
+                          <ClubKicker>{es ? 'PRACTICA' : 'PRACTISING'}</ClubKicker>
+                          <LanguageChips
+                            accent
+                            values={person.learning_languages}
+                            language={language}
+                          />
+                        </View>
+                        <View style={{ alignSelf: 'flex-start' }}>
+                          <ClubButton
+                            quiet
+                            disabled={requestChat.isPending || sentTo === person.user_id}
+                            label={
+                              sentTo === person.user_id
                                 ? es
-                                  ? 'Enviando…'
-                                  : 'Sending…'
-                                : es
-                                  ? 'Enviar solicitud'
-                                  : 'Say hello'
-                          }
-                          onPress={() => void sayHello(person.user_id)}
-                        />
-                      </View>
+                                  ? 'Solicitud enviada'
+                                  : 'Request sent'
+                                : requestChat.isPending && requestChat.variables === person.user_id
+                                  ? es
+                                    ? 'Enviando…'
+                                    : 'Sending…'
+                                  : es
+                                    ? 'Enviar solicitud'
+                                    : 'Say hello'
+                            }
+                            onPress={() => void sayHello(person.user_id)}
+                          />
+                        </View>
+                      </ClubPanel>
                     ))}
                   </View>
                 )

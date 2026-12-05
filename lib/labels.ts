@@ -83,16 +83,63 @@ export function comfortLabel(level: Enums<'practice_comfort'>, language: AppLang
   }
 }
 
+const LANGUAGE_NAMES: Record<string, [es: string, en: string]> = {
+  es: ['Español', 'Spanish'],
+  en: ['Inglés', 'English'],
+  pt: ['Portugués', 'Portuguese'],
+  fr: ['Francés', 'French'],
+  de: ['Alemán', 'German'],
+  it: ['Italiano', 'Italian'],
+};
+
+/**
+ * Older rows stored the language as a name rather than a code, so the same
+ * profile can carry "English" while a newer one carries "en". Both have to
+ * render in the reader's language, or one list shows "Spanish · Inglés".
+ */
+const LANGUAGE_ALIASES: Record<string, string> = {
+  spanish: 'es',
+  español: 'es',
+  espanol: 'es',
+  english: 'en',
+  inglés: 'en',
+  ingles: 'en',
+  portuguese: 'pt',
+  portugués: 'pt',
+  portugues: 'pt',
+  french: 'fr',
+  francés: 'fr',
+  frances: 'fr',
+  german: 'de',
+  alemán: 'de',
+  aleman: 'de',
+  italian: 'it',
+  italiano: 'it',
+};
+
 export function languageLabel(code: string, language: AppLanguage) {
   const es = language === 'es';
-  if (code === 'es') return es ? 'Español' : 'Spanish';
-  if (code === 'en') return es ? 'Inglés' : 'English';
-  return code.toUpperCase();
+  const key = code.trim().toLowerCase();
+  const normalized = LANGUAGE_ALIASES[key] ?? key;
+  const pair = LANGUAGE_NAMES[normalized] ?? LANGUAGE_NAMES[normalized.slice(0, 2)];
+  if (pair) return es ? pair[0] : pair[1];
+  // Unknown value: show it as a name, not as a shout.
+  return code.charAt(0).toUpperCase() + code.slice(1).toLowerCase();
 }
 
 export function languagesLabel(codes: string[], language: AppLanguage) {
   if (!codes.length) return language === 'es' ? 'Por confirmar' : 'To be confirmed';
-  return codes.map((code) => languageLabel(code, language)).join(' · ');
+  // A member who speaks and practises the same language would otherwise read
+  // "Español · Español · Inglés".
+  const seen = new Set<string>();
+  const unique = codes.filter((code) => {
+    const raw = code.trim().toLowerCase();
+    const key = LANGUAGE_ALIASES[raw] ?? raw;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return unique.map((code) => languageLabel(code, language)).join(' · ');
 }
 
 export const STAFF_ROLES: Enums<'staff_role'>[] = ['owner', 'organizer', 'host', 'moderator'];
@@ -271,9 +318,147 @@ export function meetupErrorLabel(token: string, language: AppLanguage) {
       return es
         ? 'El título admite 120 caracteres y el mensaje 1000.'
         : 'The subject allows 120 characters and the message 1000.';
+    // Commerce refusals. These arrive as PostgREST error tokens from the seat
+    // and payment RPCs; members must read the boundary, not the code.
+    case 'payment_required':
+      return es
+        ? 'Este encuentro requiere entrada. Consíguela más abajo.'
+        : 'This meetup requires a ticket. Get one below.';
+    case 'use_payment_cancellation':
+      return es
+        ? 'Para cancelar una entrada con pago, usa la tarjeta de pago y solicita el reembolso.'
+        : 'To cancel a paid ticket, use the payment card and request the refund.';
+    case 'booking_not_open':
+      return es
+        ? 'La reserva para este encuentro aún no está abierta.'
+        : 'Booking for this meetup is not open yet.';
+    case 'event_unavailable':
+      return es
+        ? 'Este encuentro ya no acepta reservas.'
+        : 'This meetup no longer accepts bookings.';
+    case 'already_reserved':
+      return es ? 'Ya tienes un lugar en este encuentro.' : 'You already have a seat at this meetup.';
+    case 'seat_available':
+      return es
+        ? 'Hay lugares disponibles: toma uno en vez de entrar a la lista.'
+        : 'Seats are available — take one instead of joining the waitlist.';
+    case 'checkout_expired':
+    case 'checkout_not_capturable':
+      return es
+        ? 'El plazo de pago venció. Empieza una reserva nueva.'
+        : 'The payment window expired. Start a new booking.';
     default:
       return es
         ? 'No se pudo completar la acción. Inténtalo de nuevo.'
         : 'Could not complete this action. Please try again.';
+  }
+}
+
+/**
+ * Commerce-panel refusals that do not flow through the meetup action path.
+ * Returns null for anything unmapped so honest provider or auth messages still
+ * reach the member untouched.
+ */
+export function commerceErrorLabel(token: string, language: AppLanguage) {
+  const es = language === 'es';
+  switch (token) {
+    case 'authentication_required':
+      return es ? 'Inicia sesión para continuar.' : 'Sign in to continue.';
+    case 'payments_not_enabled':
+    case 'live_payments_not_approved':
+    case 'commerce_disabled_or_wrong_environment':
+    case 'environment_mismatch':
+    case 'paid_checkout_unavailable':
+      return es
+        ? 'Los pagos aún no están disponibles para este encuentro.'
+        : 'Payments are not available for this meetup yet.';
+    case 'exchange_not_included':
+      return es
+        ? 'Este intercambio no forma parte del Club Pass.'
+        : 'This exchange is not part of the Club Pass.';
+    case 'active_membership_required':
+      return es
+        ? 'Necesitas un período de Club Pass pagado y vigente.'
+        : 'You need a current paid Club Pass period.';
+    case 'allowance_used':
+      return es
+        ? 'Ya usaste tu intercambio incluido de este mes.'
+        : 'You already used your included exchange this month.';
+    case 'outside_paid_period':
+      return es
+        ? 'El intercambio debe celebrarse dentro de tu período pagado.'
+        : 'The exchange must take place within your paid period.';
+    case 'paid_period_still_active':
+      return es
+        ? 'Tu membresía pagada sigue vigente; la renovación se gestiona desde PayPal.'
+        : 'Your paid membership is still active; renewals are managed through PayPal.';
+    case 'plan_not_available':
+      return es
+        ? 'La membresía todavía no está a la venta.'
+        : 'Membership is not on sale yet.';
+    case 'confirmed_payment_required':
+      return es
+        ? 'Solo se pueden reembolsar entradas ya pagadas y confirmadas.'
+        : 'Only paid, confirmed tickets can be refunded.';
+    case 'refund_cutoff_passed':
+      return es
+        ? 'El plazo de cancelación con reembolso ya venció para este encuentro.'
+        : 'The refund cancellation window for this meetup has passed.';
+    case 'refund_exceeds_capture':
+    case 'refund_not_completed':
+      return es
+        ? 'Detectamos un problema con el reembolso. Lo revisaremos.'
+        : 'We detected a problem with the refund. We will review it.';
+    case 'membership_period_expired':
+    case 'code_unavailable':
+      return es
+        ? 'Ese código ya no está disponible.'
+        : 'That code is no longer available.';
+    case 'offer_unavailable':
+      return es
+        ? 'Este beneficio ya no está disponible.'
+        : 'This benefit is no longer available.';
+    case 'event_full':
+      return meetupErrorLabel('event_full', language);
+    case 'event_cancelled':
+    case 'event_finished':
+      return meetupErrorLabel(token, language);
+    case 'not_owner':
+    case 'not_staff':
+      return es
+        ? 'Solo un dueño puede cambiar precios y aprobar beneficios.'
+        : 'Only an owner can set prices and approve partner benefits.';
+    case 'price_locked_after_checkout':
+      return es
+        ? 'Ya hay pagos para este encuentro: el precio y las condiciones quedaron fijos.'
+        : 'This meetup already has payments: its price and terms are locked.';
+    case 'offer_has_claims_create_new_version':
+      return es
+        ? 'Alguien ya reclamó este beneficio. Crea una versión nueva en vez de editarlo.'
+        : 'Someone already claimed this benefit. Create a new version instead of editing it.';
+    case 'unknown_commerce_record':
+      return es ? 'Ese tipo de registro no existe.' : 'That record type does not exist.';
+    case 'plan_terms_not_approved':
+      return es
+        ? 'La membresía todavía no está a la venta.'
+        : 'Membership is not on sale yet.';
+    case 'subscription_creation_requires_reconciliation':
+      return es
+        ? 'La suscripción quedó a medias. Escríbenos para terminarla o cancelarla.'
+        : 'The subscription was left incomplete. Contact us to finish or cancel it.';
+    case 'capture_reconciliation_required':
+    case 'refund_reconciliation_required':
+    case 'multiple_captures_require_review':
+    case 'subscription_amount_requires_review':
+    case 'subscription_mismatch':
+    case 'payment_verification_failed':
+    case 'order_mismatch':
+    case 'capture_amount_mismatch':
+    case 'refund_mismatch':
+      return es
+        ? 'No pudimos verificar este pago automáticamente. Lo revisaremos y te escribiremos.'
+        : 'We could not verify this payment automatically. We will review it and contact you.';
+    default:
+      return null;
   }
 }

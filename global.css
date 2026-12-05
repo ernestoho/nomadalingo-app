@@ -7,36 +7,48 @@
 
 @layer theme {
   :root {
+    /* Club palette: cream paper, dark green ink, lime as the single accent.
+       Values match the prototype (paper #F5F3EA, ink #173D35, lime #DCED91). */
     @variant light {
-      --background: oklch(0.978 0.004 190);
-      --foreground: oklch(0.3 0.065 252);
-      --surface: oklch(1 0 0);
-      --surface-foreground: oklch(0.3 0.065 252);
-      --overlay: oklch(1 0 0);
-      --overlay-foreground: oklch(0.3 0.065 252);
-      --muted: oklch(0.5 0.045 247);
-      --default: oklch(0.94 0.025 180);
-      --default-foreground: oklch(0.34 0.055 180);
-      --color-default-hover: #d5ebe7;
-      --accent: oklch(0.47 0.074 180);
-      --accent-foreground: oklch(1 0 0);
-      --success: oklch(0.47 0.074 180);
-      --success-foreground: oklch(1 0 0);
+      --background: #f5f3ea;
+      --foreground: #173d35;
+      --surface: #fffef8;
+      --surface-foreground: #173d35;
+      --overlay: #fffef8;
+      --overlay-foreground: #173d35;
+      --muted: #53655e;
+      --default: #edefe2;
+      --default-foreground: #173d35;
+      --color-default-hover: #e4e7d4;
+      --accent: #dced91;
+      --accent-foreground: #173d35;
+      /* heroui's secondary button label reads this mixed token; without an
+         override it is accent-on-default and disappears on a lime tint. */
+      --accent-soft: #edefe2;
+      --accent-soft-foreground: #173d35;
+      --color-accent-soft-foreground: #173d35;
+      --color-accent-soft: #edefe2;
+      --color-accent-soft-hover: #e4e7d4;
+      --success: #225448;
+      --success-foreground: #fffef8;
       --warning: oklch(0.77 0.1 65);
-      --warning-foreground: oklch(0.3 0.065 252);
-      --danger: oklch(0.51 0.17 26);
-      --danger-foreground: oklch(1 0 0);
-      --border: oklch(0.9 0.016 190);
-      --divider: oklch(0.92 0.012 190);
-      --field: oklch(1 0 0);
-      --field-foreground: oklch(0.3 0.065 252);
-      --field-placeholder: oklch(0.5 0.045 247);
-      --field-border: oklch(0.85 0.02 190);
-      --focus: var(--accent);
-      --link: var(--accent);
+      --warning-foreground: #173d35;
+      --danger: #81291e;
+      --danger-foreground: #fffef8;
+      --danger-soft: #fae7de;
+      --danger-soft-foreground: #81291e;
+      --color-danger-soft: #fae7de;
+      --color-danger-soft-foreground: #81291e;
+      --border: #dbded0;
+      --divider: #e4e6d8;
+      --field: #fffef8;
+      --field-foreground: #173d35;
+      --field-placeholder: #53655e;
+      --field-border: #dbded0;
+      --focus: #225448;
+      --link: #225448;
     }
-    @variant dark {
-      --background: oklch(0.2 0.035 252);
+    @variant dark {      --background: oklch(0.2 0.035 252);
       --foreground: oklch(0.97 0.005 190);
       --surface: oklch(0.26 0.04 252);
       --surface-foreground: oklch(0.97 0.005 190);
@@ -63,5 +75,17 @@
       --focus: var(--accent);
       --link: var(--accent);
     }
+  }
+}
+
+/* heroui's secondary button label is compiled from a lime/ink mix, so it reads
+   as a pale lime on the sage button. Pin the label to ink instead of editing
+   thirty call sites that only wanted a quiet button. */
+@layer utilities {
+  .text-accent-soft-foreground {
+    color: var(--foreground);
+  }
+  .text-danger-soft-foreground {
+    color: var(--danger);
   }
 }

@@ -8,6 +8,7 @@ import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanim
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Copy, ProfileAvatar, UI, layout } from '@/components/Coastal';
+import { useWide } from '@/components/ClubChrome';
 import { RouteHeader } from '@/components/RouteHeader';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
@@ -19,6 +20,7 @@ import {
   type Message,
 } from '@/lib/data/mvp';
 import { useI18n } from '@/lib/i18n';
+import { languagesLabel } from '@/lib/labels';
 import { errorText } from '@/lib/content-policy';
 import { BRAND_FONTS } from '@/lib/brand';
 import { markConversationRead } from '@/lib/read-state';
@@ -30,6 +32,7 @@ export default function ChatScreen() {
   const { language } = useI18n();
   const es = language === 'es';
   const insets = useSafeAreaInsets();
+  const wide = useWide();
   const reducedMotion = useReducedMotion();
   const messageQuery = useMessages(user?.id, id);
   const peopleQuery = usePeople(user?.id);
@@ -96,31 +99,39 @@ export default function ChatScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}
     >
-      <View style={{ width: '100%', maxWidth: 760, alignSelf: 'center', flex: 1 }}>
-        <View style={{ paddingHorizontal: 20 }}>
+      <View style={{ width: '100%', maxWidth: 1172, alignSelf: 'center', flex: 1 }}>
+        <View style={{ paddingHorizontal: 16 }}>
           <RouteHeader
             title={person?.display_name || (es ? 'Conversación' : 'Conversation')}
             fallback="/(tabs)/inbox"
             fallbackLabel={es ? 'Ver conversaciones' : 'All conversations'}
           />
         </View>
-        {person ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              paddingHorizontal: 22,
-              paddingVertical: 14,
-              backgroundColor: UI.surface,
-            }}
-          >
-            <ProfileAvatar name={person.display_name} id={person.id} size={42} />
-            <View style={{ flex: 1 }}>
-              <Copy bold>{person.display_name}</Copy>
-              <Copy muted size={12}>
-                {person.learning_languages.join(' · ')}
-              </Copy>
+        {/* The native header already names the person on a phone; the card is
+            the only place the language pair shows on desktop, where that header
+            is replaced by a quiet back pill. */}
+        {person && wide ? (
+          <View style={{ paddingHorizontal: 16 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingHorizontal: 15,
+                paddingVertical: 12,
+                backgroundColor: UI.surface,
+                borderWidth: 1,
+                borderColor: UI.border,
+                borderRadius: 16,
+              }}
+            >
+              <ProfileAvatar name={person.display_name} id={person.id} size={42} />
+              <View style={{ flex: 1 }}>
+                <Copy bold>{person.display_name}</Copy>
+                <Copy muted size={12}>
+                  {languagesLabel(person.learning_languages, language)}
+                </Copy>
+              </View>
             </View>
           </View>
         ) : null}
@@ -129,7 +140,7 @@ export default function ChatScreen() {
           data={canSend ? messageQuery.data || [] : []}
           keyExtractor={(message) => message.id}
           style={{ flex: 1 }}
-          contentContainerStyle={{ padding: 20, gap: 14, flexGrow: 1 }}
+          contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => {
             if (canSend) listRef.current?.scrollToEnd({ animated: !reducedMotion });
@@ -185,11 +196,13 @@ export default function ChatScreen() {
                 entering={FadeIn.duration(130)}
                 exiting={FadeOut.duration(90)}
                 style={{
-                  maxWidth: '86%',
+                  maxWidth: 560,
                   alignSelf: mine ? 'flex-end' : 'flex-start',
-                  borderRadius: 22,
-                  borderBottomRightRadius: mine ? 5 : 22,
-                  borderBottomLeftRadius: mine ? 22 : 5,
+                  borderRadius: 16,
+                  borderBottomRightRadius: mine ? 4 : 16,
+                  borderBottomLeftRadius: mine ? 16 : 4,
+                  borderWidth: mine ? 0 : 1,
+                  borderColor: UI.border,
                   backgroundColor: mine ? UI.tealDarker : UI.surface,
                   paddingHorizontal: 17,
                   paddingVertical: 12,
@@ -217,8 +230,9 @@ export default function ChatScreen() {
           <View
             style={{
               backgroundColor: UI.surface,
-              padding: 14,
-              paddingBottom: insets.bottom + 14,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              paddingBottom: insets.bottom + 12,
               gap: 10,
               borderTopWidth: 1,
               borderTopColor: UI.border,
@@ -230,9 +244,9 @@ export default function ChatScreen() {
                 ref={inputRef}
                 style={{
                   flex: 1,
-                  minHeight: 52,
+                  minHeight: 48,
                   maxHeight: 140,
-                  borderRadius: 18,
+                  borderRadius: 12,
                   fontFamily: BRAND_FONTS.body,
                 }}
                 value={body}
@@ -256,7 +270,7 @@ export default function ChatScreen() {
                 }
                 isDisabled={sendMessage.isPending || !body.trim()}
                 onPress={() => void send()}
-                style={{ height: 52, width: 52, borderRadius: 18 }}
+                style={{ height: 48, width: 48, borderRadius: 12 }}
               >
                 {sendMessage.isPending ? (
                   <Spinner size="sm" color={UI.onDark} />

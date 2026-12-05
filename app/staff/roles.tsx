@@ -211,7 +211,7 @@ function MetricsTable({ rows, language }: { rows: PilotMetric[]; language: 'es' 
   return (
     <View
       style={{
-        borderRadius: 22,
+        borderRadius: 16,
         borderWidth: 1,
         borderColor: UI.border,
         backgroundColor: UI.surface,

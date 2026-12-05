@@ -313,7 +313,7 @@ export default function StaffVenuesScreen() {
                   gap: 14,
                   flexWrap: 'wrap',
                   padding: 14,
-                  borderRadius: 18,
+                  borderRadius: 16,
                   backgroundColor: UI.surface,
                   borderWidth: 1,
                   borderColor: UI.border,
@@ -407,7 +407,7 @@ function VenueRow({
       style={{
         gap: 12,
         padding: 18,
-        borderRadius: 22,
+        borderRadius: 16,
         backgroundColor: UI.surface,
         borderWidth: 1,
         borderColor: row.published ? UI.border : UI.gold,

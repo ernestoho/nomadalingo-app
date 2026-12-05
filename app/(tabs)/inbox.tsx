@@ -6,16 +6,8 @@ import { router } from 'expo-router';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  Action,
-  Copy,
-  Heading,
-  Pill,
-  ProfileAvatar,
-  ScreenHeading,
-  UI,
-  layout,
-} from '@/components/Coastal';
+import { Copy, Pill, ProfileAvatar, UI, layout } from '@/components/Coastal';
+import { CLUB, ClubButton, ClubSection, ClubTitle } from '@/components/ClubChrome';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
 import {
@@ -127,7 +119,7 @@ export default function InboxScreen() {
         // between every child — header block, section header, each row, footer.
         // That stacking is what made this screen read as empty: ~54 points
         // between a card and the next heading. Spacing is set explicitly here.
-        { gap: 0, paddingTop: insets.top + 22, paddingBottom: insets.bottom + 32 },
+        { gap: 0, paddingTop: 16, paddingBottom: insets.bottom + 35 },
       ]}
       sections={sections}
       keyExtractor={(item) => item.value.id}
@@ -138,7 +130,7 @@ export default function InboxScreen() {
       onRefresh={() => void refresh()}
       ListHeaderComponent={
         <View style={{ gap: 20, paddingBottom: 16 }}>
-          <ScreenHeading title={es ? 'Buenas\nconversaciones.' : 'Good\nconversations.'} />
+          <ClubTitle>{es ? 'Mensajes' : 'Messages'}</ClubTitle>
           {actionError ? <FieldError>{actionError}</FieldError> : null}
           {loading || error ? (
             <StateView
@@ -170,7 +162,7 @@ export default function InboxScreen() {
             paddingBottom: 10,
           }}
         >
-          <Heading size={22}>{section.title}</Heading>
+          <ClubSection>{section.title}</ClubSection>
           {section.kind === 'request' && section.data.length ? (
             <Pill label={String(section.data.length)} />
           ) : null}
@@ -211,7 +203,14 @@ export default function InboxScreen() {
             <Animated.View
               entering={FadeIn.duration(160)}
               exiting={FadeOut.duration(100)}
-              style={{ backgroundColor: UI.surface, padding: 16, borderRadius: 24, gap: 14 }}
+              style={{
+                backgroundColor: CLUB.white,
+                borderWidth: 1,
+                borderColor: CLUB.line,
+                padding: 15,
+                borderRadius: 16,
+                gap: 12,
+              }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <ProfileAvatar name={name} id={otherId} size={52} />
@@ -224,40 +223,34 @@ export default function InboxScreen() {
                   </Copy>
                 </View>
               </View>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Action
-                    compact
-                    disabled={pending}
-                    label={
-                      acceptRequest.isPending && acceptRequest.variables === item.value.id
-                        ? es
-                          ? 'Aceptando…'
-                          : 'Accepting…'
-                        : es
-                          ? 'Aceptar'
-                          : 'Accept'
-                    }
-                    onPress={() => void act(item.value.id, true)}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Action
-                    compact
-                    secondary
-                    disabled={pending}
-                    label={
-                      declineRequest.isPending && declineRequest.variables === item.value.id
-                        ? es
-                          ? 'Rechazando…'
-                          : 'Declining…'
-                        : es
-                          ? 'Rechazar'
-                          : 'Decline'
-                    }
-                    onPress={() => void act(item.value.id, false)}
-                  />
-                </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <ClubButton
+                  disabled={pending}
+                  label={
+                    acceptRequest.isPending && acceptRequest.variables === item.value.id
+                      ? es
+                        ? 'Aceptando…'
+                        : 'Accepting…'
+                      : es
+                        ? 'Aceptar'
+                        : 'Accept'
+                  }
+                  onPress={() => void act(item.value.id, true)}
+                />
+                <ClubButton
+                  quiet
+                  disabled={pending}
+                  label={
+                    declineRequest.isPending && declineRequest.variables === item.value.id
+                      ? es
+                        ? 'Rechazando…'
+                        : 'Declining…'
+                      : es
+                        ? 'Rechazar'
+                        : 'Decline'
+                  }
+                  onPress={() => void act(item.value.id, false)}
+                />
               </View>
             </Animated.View>
           );
@@ -284,16 +277,18 @@ export default function InboxScreen() {
               unread ? `${name}, ${es ? 'mensaje nuevo' : 'new message'}` : name
             }
             accessibilityHint={preview}
-            style={{ borderRadius: 24 }}
+            style={{ borderRadius: 16 }}
           >
             <View
               style={{
                 flexDirection: 'row',
                 gap: 12,
                 alignItems: 'center',
-                backgroundColor: UI.surface,
-                padding: 16,
-                borderRadius: 24,
+                backgroundColor: CLUB.white,
+                borderWidth: 1,
+                borderColor: CLUB.line,
+                padding: 15,
+                borderRadius: 16,
               }}
             >
               <ProfileAvatar name={name} id={otherId} size={52} />
@@ -305,7 +300,7 @@ export default function InboxScreen() {
                         width: 7,
                         height: 7,
                         borderRadius: 4,
-                        backgroundColor: UI.tealDarker,
+                        backgroundColor: CLUB.ink,
                       }}
                     />
                   ) : null}

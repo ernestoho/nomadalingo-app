@@ -6,7 +6,6 @@ import {
   CalendarClock,
   CheckCircle2,
   ExternalLink,
-  MapPin,
   Minus,
   Plus,
   RotateCcw,
@@ -762,7 +761,7 @@ function RosterCard({
         alignItems: 'center',
         gap: 14,
         padding: 14,
-        borderRadius: 20,
+        borderRadius: 16,
         backgroundColor: checkedIn ? UI.tealLight : UI.surface,
         borderWidth: 1,
         borderColor: checkedIn ? UI.teal : UI.border,
@@ -810,7 +809,7 @@ function RosterCard({
           onPress={() => checkIn.mutate({ eventId, userId: row.user_id, method: 'host' })}
           style={{ minHeight: 52, minWidth: 124, borderRadius: 999 }}
         >
-          <CheckCircle2 size={16} color={UI.onDark} strokeWidth={2.4} />
+          <CheckCircle2 size={16} color={UI.ink} strokeWidth={2.4} />
           <Button.Label style={{ fontSize: 13.5 }}>{es ? 'Check-in' : 'Check in'}</Button.Label>
         </Button>
       )}

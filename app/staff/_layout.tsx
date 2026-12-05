@@ -1,12 +1,7 @@
-import { Redirect, Slot, usePathname, useRouter } from 'expo-router';
+import { Redirect, Slot, usePathname, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CalendarDays,
@@ -16,18 +11,19 @@ import {
   Megaphone,
   ShieldCheck,
   Users,
+  Wallet,
   type LucideIcon,
   ArrowLeft,
 } from 'lucide-react-native';
 
-import { Action, Copy, Heading, SCREEN_PADDING, UI } from '@/components/Coastal';
+import { CLUB, ClubBody, ClubBrand, ClubButton, ClubPanel, ClubPill } from '@/components/ClubChrome';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
+import { BRAND_FONTS as F } from '@/lib/brand';
 import { useProfile } from '@/lib/data/mvp';
 import { useStaffAccess } from '@/lib/data/staff';
 import { useI18n } from '@/lib/i18n';
 import { meetupErrorLabel } from '@/lib/labels';
-import { BRAND_FONTS } from '@/lib/brand';
 
 /** The dashboard's own routes. Literal types, so `router.push` needs no cast. */
 type StaffRoute =
@@ -35,6 +31,7 @@ type StaffRoute =
   | '/staff/events'
   | '/staff/venues'
   | '/staff/attendees'
+  | '/staff/commerce'
   | '/staff/communications'
   | '/staff/moderation'
   | '/staff/roles';
@@ -46,6 +43,7 @@ const NAV: NavItem[] = [
   { href: '/staff/events', labelEs: 'Eventos', labelEn: 'Events', icon: CalendarDays },
   { href: '/staff/venues', labelEs: 'Lugares y socios', labelEn: 'Venues & partners', icon: MapPin },
   { href: '/staff/attendees', labelEs: 'Asistentes', labelEn: 'Attendees', icon: Users },
+  { href: '/staff/commerce', labelEs: 'Pagos y Club Pass', labelEn: 'Payments & Club Pass', icon: Wallet },
   { href: '/staff/communications', labelEs: 'Comunicaciones', labelEn: 'Communications', icon: Megaphone },
   { href: '/staff/moderation', labelEs: 'Miembros y moderación', labelEn: 'Members & moderation', icon: Flag },
   { href: '/staff/roles', labelEs: 'Roles y reportes', labelEn: 'Roles & reporting', icon: ShieldCheck },
@@ -65,7 +63,7 @@ export default function StaffLayout() {
 
   if (authLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: UI.background }}>
+      <View style={{ flex: 1, backgroundColor: CLUB.paper }}>
         <StateView loading message={es ? 'Comprobando tu acceso…' : 'Checking your access…'} />
       </View>
     );
@@ -79,7 +77,7 @@ export default function StaffLayout() {
   }
   if (profile.isLoading || access.isLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: UI.background }}>
+      <View style={{ flex: 1, backgroundColor: CLUB.paper }}>
         <StateView loading message={es ? 'Comprobando tu acceso…' : 'Checking your access…'} />
       </View>
     );
@@ -87,111 +85,139 @@ export default function StaffLayout() {
 
   if (access.error) {
     return (
-      <View style={{ flex: 1, backgroundColor: UI.background, padding: SCREEN_PADDING }}>
+      <Gate>
         <StateView
           error
           message={meetupErrorLabel(access.error.message, language)}
           actionLabel={es ? 'Reintentar' : 'Retry'}
           onAction={() => void access.refetch()}
         />
-      </View>
+      </Gate>
     );
   }
 
   if (!access.data?.isStaff) {
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: UI.background,
-          justifyContent: 'center',
-          padding: SCREEN_PADDING,
-        }}
-      >
-        <View style={{ alignItems: 'center', gap: 16 }}>
-          <ShieldCheck size={40} strokeWidth={1.8} color={UI.tealDarker} />
-          <Heading size={26} style={{ textAlign: 'center' }}>
-            {es ? 'Esta área es del equipo' : 'This area is for the team'}
-          </Heading>
-          <Copy muted style={{ textAlign: 'center', maxWidth: 420 }}>
-            {es
-              ? 'Tu cuenta no tiene un rol del equipo. Si deberías tener acceso, pídeselo a un dueño.'
-              : 'Your account does not have a team role. If you should have access, ask an owner.'}
-          </Copy>
-          <Action
-            secondary
-            label={es ? 'Volver a la app' : 'Back to the app'}
-            icon={ArrowLeft}
-            onPress={() => router.replace('/(tabs)')}
-          />
-        </View>
-      </View>
+      <Gate>
+        <ClubPanel>
+          <View style={{ alignItems: 'center', gap: 14, paddingVertical: 10 }}>
+            <View
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 14,
+                backgroundColor: CLUB.lime,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <ShieldCheck size={24} strokeWidth={2.2} color={CLUB.ink} />
+            </View>
+            <Text
+              accessibilityRole="header"
+              style={{
+                fontFamily: F.heavy,
+                fontSize: 28,
+                lineHeight: 32,
+                letterSpacing: -0.8,
+                textAlign: 'center',
+                color: CLUB.ink,
+              }}
+            >
+              {es ? 'Esta área es del equipo' : 'This area is for the team'}
+            </Text>
+            <ClubBody muted style={{ textAlign: 'center', maxWidth: 420 }}>
+              {es
+                ? 'Tu cuenta no tiene un rol del equipo. Si deberías tener acceso, pídeselo a un dueño.'
+                : 'Your account does not have a team role. If you should have access, ask an owner.'}
+            </ClubBody>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <ClubButton
+                label={es ? 'Volver a la app' : 'Back to the app'}
+                onPress={() => router.replace('/(tabs)')}
+              />
+            </View>
+          </View>
+        </ClubPanel>
+      </Gate>
     );
   }
 
   const active = (href: string) => (href === '/staff' ? pathname === '/staff' : pathname.startsWith(href));
 
   return (
-    <View style={{ flex: 1, backgroundColor: UI.background }}>
+    <View style={{ flex: 1, backgroundColor: CLUB.paper }}>
       {/* oxlint-disable-next-line react/style-prop-object -- Expo StatusBar uses a string enum, not a view style object. */}
       <StatusBar style="dark" />
       <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
         {wide ? (
           <View
             style={{
-              width: 264,
+              width: 258,
               borderRightWidth: 1,
-              borderRightColor: UI.border,
-              backgroundColor: UI.surface,
-              paddingTop: insets.top + 26,
-              paddingBottom: insets.bottom + 20,
-              paddingHorizontal: 18,
-              gap: 26,
+              borderRightColor: CLUB.line,
+              backgroundColor: CLUB.white,
+              paddingTop: insets.top + 20,
+              paddingBottom: insets.bottom + 18,
+              paddingHorizontal: 14,
+              gap: 22,
             }}
           >
-            <View style={{ gap: 4, paddingHorizontal: 6 }}>
-              <Copy size={11.5} bold muted style={{ letterSpacing: 1.1, textTransform: 'uppercase' }}>
-                {es ? 'Equipo' : 'Team'}
-              </Copy>
-              <Heading size={24}>NómadaLingo</Heading>
+            <View style={{ paddingHorizontal: 6 }}>
+              <ClubBrand size={19} />
             </View>
 
-            <View style={{ gap: 4 }}>
+            <View style={{ gap: 3 }}>
               {NAV.map((item) => (
                 <SidebarItem
                   key={item.href}
                   item={item}
                   label={es ? item.labelEs : item.labelEn}
                   active={active(item.href)}
-                  onPress={() => router.push(item.href)}
+                  onPress={() => router.push(item.href as Href)}
                 />
               ))}
             </View>
 
-            <View style={{ marginTop: 'auto', gap: 10 }}>
-              <Copy size={12} muted>
-                {es ? 'Sesión' : 'Signed in'} · {profile.data?.display_name ?? user.email}
-              </Copy>
+            <View
+              style={{
+                marginTop: 'auto',
+                gap: 10,
+                borderTopWidth: 1,
+                borderTopColor: CLUB.line,
+                paddingTop: 14,
+                paddingHorizontal: 6,
+              }}
+            >
+              <Text style={{ fontFamily: F.heavy, fontSize: 10.5, letterSpacing: 0.9, color: CLUB.green }}>
+                {es ? 'SESIÓN' : 'SIGNED IN'}
+              </Text>
+              <ClubBody size={13} lines={2}>
+                {profile.data?.display_name ?? user.email}
+              </ClubBody>
               <Pressable
                 accessibilityRole="link"
                 onPress={() => router.replace('/(tabs)')}
-                style={{ paddingVertical: 10 }}
+                style={{ paddingVertical: 4 }}
               >
-                <Copy size={13} bold style={{ color: UI.tealDarker }}>
-                  {es ? 'Volver a la app de miembros' : 'Back to the member app'}
-                </Copy>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <ArrowLeft size={14} strokeWidth={2.4} color={CLUB.ink} />
+                  <Text style={{ fontFamily: F.bold, fontSize: 13, color: CLUB.ink }}>
+                    {es ? 'Volver a la app' : 'Back to the app'}
+                  </Text>
+                </View>
               </Pressable>
             </View>
           </View>
         ) : (
           <View
             style={{
-              backgroundColor: UI.surface,
+              backgroundColor: CLUB.white,
               borderBottomWidth: 1,
-              borderBottomColor: UI.border,
-              paddingTop: insets.top + 12,
-              gap: 12,
+              borderBottomColor: CLUB.line,
+              paddingTop: insets.top + 10,
               paddingBottom: 10,
+              gap: 10,
             }}
           >
             <View
@@ -199,48 +225,41 @@ export default function StaffLayout() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 10,
-                paddingHorizontal: SCREEN_PADDING,
+                paddingHorizontal: 16,
               }}
             >
-              <Heading size={20} style={{ flex: 1 }}>
-                NómadaLingo · {es ? 'Equipo' : 'Team'}
-              </Heading>
+              <View style={{ flex: 1 }}>
+                <ClubBrand size={17} />
+              </View>
               <Pressable
                 accessibilityRole="link"
                 onPress={() => router.replace('/(tabs)')}
-                style={{ paddingVertical: 6, paddingHorizontal: 4 }}
+                style={{
+                  borderWidth: 1,
+                  borderColor: CLUB.line,
+                  borderRadius: 30,
+                  paddingVertical: 7,
+                  paddingHorizontal: 12,
+                  backgroundColor: CLUB.white,
+                }}
               >
-                <Copy size={12.5} bold style={{ color: UI.tealDarker }}>
+                <Text style={{ fontFamily: F.bold, fontSize: 12, color: CLUB.ink }}>
                   {es ? 'Volver' : 'Back'}
-                </Copy>
+                </Text>
               </Pressable>
             </View>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: SCREEN_PADDING, gap: 8 }}
+              contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
             >
               {NAV.map((item) => (
-                <Pressable
+                <ClubPill
                   key={item.href}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active(item.href) }}
-                  onPress={() => router.push(item.href)}
-                  style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 9,
-                    borderRadius: 999,
-                    backgroundColor: active(item.href) ? UI.tealDarker : UI.tealLight,
-                  }}
-                >
-                  <Copy
-                    size={13}
-                    bold
-                    style={{ color: active(item.href) ? UI.onDark : UI.tealDarker }}
-                  >
-                    {es ? item.labelEs : item.labelEn}
-                  </Copy>
-                </Pressable>
+                  label={es ? item.labelEs : item.labelEn}
+                  selected={active(item.href)}
+                  onPress={() => router.push(item.href as Href)}
+                />
               ))}
             </ScrollView>
           </View>
@@ -250,6 +269,15 @@ export default function StaffLayout() {
           <Slot />
         </View>
       </View>
+    </View>
+  );
+}
+
+/** The guard states are still the product, so they sit in the same cream frame. */
+function Gate({ children }: { children: ReactNode }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: CLUB.paper, padding: 16, justifyContent: 'center' }}>
+      <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center' }}>{children}</View>
     </View>
   );
 }
@@ -277,17 +305,27 @@ function SidebarItem({
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
-        paddingVertical: 11,
-        paddingHorizontal: 12,
-        borderRadius: 14,
-        backgroundColor: active ? UI.tealLight : hovered ? UI.background : 'transparent',
+        gap: 11,
+        paddingVertical: 10,
+        paddingHorizontal: 11,
+        borderRadius: 11,
+        backgroundColor: active ? CLUB.ink : hovered ? CLUB.paper : 'transparent',
       }}
     >
-      <Icon size={18} strokeWidth={2} color={active ? UI.tealDarker : UI.muted} />
-      <Copy size={14} bold={active} style={{ color: active ? UI.tealDarker : UI.ink, fontFamily: active ? BRAND_FONTS.bold : BRAND_FONTS.body }}>
+      <Icon
+        size={17}
+        strokeWidth={2.1}
+        color={active ? CLUB.lime : hovered ? CLUB.ink : CLUB.muted}
+      />
+      <Text
+        style={{
+          fontFamily: active ? F.bold : F.body,
+          fontSize: 13.5,
+          color: active ? CLUB.white : CLUB.ink,
+        }}
+      >
         {label}
-      </Copy>
+      </Text>
     </Pressable>
   );
 }

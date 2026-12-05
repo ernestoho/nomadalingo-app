@@ -138,10 +138,10 @@ export default function StaffModerationScreen() {
                       alignItems: 'center',
                       gap: 12,
                       padding: 16,
-                      borderRadius: 20,
+                      borderRadius: 16,
                       backgroundColor: UI.surface,
                       borderWidth: 1,
-                      borderColor: UI.coralLight,
+                      borderColor: UI.dangerSoft,
                     }}
                   >
                     <UserX size={18} color={UI.danger} strokeWidth={2} />

@@ -4,7 +4,7 @@ import { CalendarDays, CalendarPlus, Clock, MapPin, Sparkles, Users } from 'luci
 
 import { AppScreen } from '@/components/AppScreen';
 import { Action, Copy, Heading, Pill, UI } from '@/components/Coastal';
-import { LanguageToggle } from '@/components/LanguageToggle';
+import { ClubBrand, ClubPill } from '@/components/ClubChrome';
 import { StateView } from '@/components/StateView';
 import { useAuth } from '@/lib/auth';
 import { useEventBySlug } from '@/lib/data/meetups';
@@ -28,7 +28,7 @@ import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 export default function PublicEventScreen() {
   const { slug = '' } = useLocalSearchParams<{ slug?: string }>();
   const { user } = useAuth();
-  const { language } = useI18n();
+  const { language, setLanguage } = useI18n();
   const es = language === 'es';
   const query = useEventBySlug(slug);
   useRefreshOnFocus(query.refetch);
@@ -65,10 +65,10 @@ export default function PublicEventScreen() {
         guest from a share link would see is two texts on top of each other.
       */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Copy bold size={13} style={{ color: UI.tealDarker, flex: 1 }}>
-          NómadaLingo · Punta Cana
-        </Copy>
-        <LanguageToggle />
+        <View style={{ flex: 1 }}>
+          <ClubBrand size={21} />
+        </View>
+        <ClubPill label={es ? 'EN' : 'ES'} onPress={() => setLanguage(es ? 'en' : 'es')} />
       </View>
 
       {query.isLoading || query.error || !event ? (
@@ -102,7 +102,7 @@ export default function PublicEventScreen() {
             </View>
           ) : null}
 
-          <View style={{ backgroundColor: UI.ink, borderRadius: 30, padding: 26, gap: 20 }}>
+          <View style={{ backgroundColor: UI.ink, borderRadius: 17, padding: 22, gap: 18 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               <View
                 style={{

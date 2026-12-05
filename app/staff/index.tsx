@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CalendarDays, ChevronRight, Flag, ListChecks } from 'lucide-react-native';
 
-import { Copy, Heading, Panel, SectionHeading, UI } from '@/components/Coastal';
+import { Copy, Panel, SectionHeading, UI } from '@/components/Coastal';
 import { Metric, SeatBar, StaffPage, StatusChip } from '@/components/staff/StaffPage';
 import { StateView } from '@/components/StateView';
 import { useStaffCalendar, useEventSummaries, useStaffReports } from '@/lib/data/staff';
@@ -139,7 +139,17 @@ export default function StaffOverviewScreen() {
                 <Copy light size={12} bold style={{ letterSpacing: 0.6, textTransform: 'uppercase' }}>
                   {es ? 'Hoy en el local' : 'At the venue today'}
                 </Copy>
-                <Heading size={22} light>
+                <Text
+                  accessibilityRole="header"
+                  allowFontScaling={false}
+                  style={{
+                    fontFamily: BRAND_FONTS.heavy,
+                    fontSize: 23,
+                    lineHeight: 27,
+                    letterSpacing: -0.6,
+                    color: UI.onDark,
+                  }}
+                >
                   {today.today.length === 1
                     ? es
                       ? 'Un encuentro está por abrir'
@@ -147,7 +157,7 @@ export default function StaffOverviewScreen() {
                     : es
                       ? `${today.today.length} encuentros por abrir`
                       : `${today.today.length} meetups about to open`}
-                </Heading>
+                </Text>
               </View>
               {today.today.slice(0, 3).map((event) => (
                 <Pressable
@@ -211,7 +221,7 @@ export default function StaffOverviewScreen() {
                         alignItems: 'center',
                         gap: 16,
                         padding: 16,
-                        borderRadius: 22,
+                        borderRadius: 16,
                         backgroundColor: UI.surface,
                         borderWidth: 1,
                         borderColor: UI.border,
@@ -221,7 +231,7 @@ export default function StaffOverviewScreen() {
                         <Copy size={11} muted bold style={{ textTransform: 'uppercase' }}>
                           {eventMonth(new Date(event.starts_at), language)}
                         </Copy>
-                        <Copy size={22} style={{ lineHeight: 26, fontFamily: BRAND_FONTS.display }}>
+                        <Copy size={22} style={{ lineHeight: 26, fontFamily: BRAND_FONTS.heavy, letterSpacing: -0.6 }}>
                           {eventDay(new Date(event.starts_at), language)}
                         </Copy>
                       </View>

@@ -1,8 +1,9 @@
 import { router, Stack, type Href } from 'expo-router';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useThemeColor } from 'heroui-native';
 import { ChevronLeft } from 'lucide-react-native';
 import { BRAND_FONTS } from '@/lib/brand';
+import { ClubButton, useWide } from '@/components/ClubChrome';
 
 export function RouteHeader({
   title,
@@ -20,6 +21,20 @@ export function RouteHeader({
   // stray "Explorar" under the title and moved with the content. It belongs in
   // the header, where a back button is expected.
   const canGoBack = router.canGoBack();
+  const wide = useWide();
+  // On a wide screen the club header is already above this screen, so a second
+  // native bar stacked under it reads as two apps. The reference puts its way
+  // back inside the page as a quiet pill (the event page), so do the same.
+  if (wide) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={{ flexDirection: 'row' }}>
+          <ClubButton quiet label={`← ${fallbackLabel}`} onPress={() => router.replace(fallback)} />
+        </View>
+      </>
+    );
+  }
   return (
     <Stack.Screen
       options={{

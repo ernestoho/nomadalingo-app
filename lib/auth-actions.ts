@@ -60,7 +60,23 @@ export async function deleteAccount() {
   const { data, error } = await supabase.functions.invoke<{ deleted: boolean }>('delete-account', {
     body: {},
   });
-  if (error) throw error;
+  if (error) {
+    const context = 'context' in error ? error.context : undefined;
+    if (context instanceof Response) {
+      const parsed = (await context.json().catch(() => null)) as { error?: string } | null;
+      if (parsed?.error === 'subscription_cancel_failed') {
+        throw new Error(
+          'No pudimos cancelar tu renovación del Club Pass, así que no eliminamos la cuenta. Inténtalo de nuevo o escríbenos. / We could not cancel your Club Pass renewal, so your account was not deleted. Try again or contact us.',
+        );
+      }
+      if (parsed?.error === 'subscription_environment_mismatch') {
+        throw new Error(
+          'Hay una suscripción que este entorno no puede cancelar. Escríbenos antes de eliminar la cuenta. / A subscription cannot be cancelled from this environment. Contact us before deleting your account.',
+        );
+      }
+    }
+    throw error;
+  }
   if (!data?.deleted) throw new Error('No se pudo eliminar la cuenta. Inténtalo de nuevo.');
   const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
   if (signOutError) throw new Error(signOutError.message);
