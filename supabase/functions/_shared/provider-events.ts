@@ -1,7 +1,7 @@
 import { z } from 'npm:zod@4';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { checked, processRefund, reconcileOrder } from './commerce.ts';
-import { reconcileMembership } from './membership.ts';
+import { reconcileMembershipRecord } from './membership.ts';
 import { environment } from './paypal.ts';
 
 export const providerEvent = z.object({
@@ -63,7 +63,15 @@ export async function applyProviderEvent(db: SupabaseClient, event: ProviderEven
     for (const r of refunds) { await processRefund(r.id); matched = true; }
     const memberships = checked(await db.from('club_memberships').select('id')
       .eq('environment', environment()).eq('paypal_subscription_id', providerId));
-    for (const m of memberships) { await reconcileMembership(m.id); matched = true; }
+    for (const m of memberships) { await reconcileMembershipRecord(m.id); matched = true; }
+    // An annual pass is found by its order or capture ID; the resource of a
+    // capture event identifies the capture, and the order arrives in
+    // supplementary_data, both of which are stored on the membership.
+    for (const field of ['paypal_order_id', 'paypal_capture_id'] as const) {
+      const passes = checked(await db.from('club_memberships').select('id')
+        .eq('environment', environment()).eq(field, providerId));
+      for (const m of passes) { await reconcileMembershipRecord(m.id); matched = true; }
+    }
     for (const field of ['paypal_order_id', 'paypal_capture_id'] as const) {
       const checkouts = checked(await db.from('payment_checkouts').select('id')
         .eq('environment', environment()).eq(field, providerId));

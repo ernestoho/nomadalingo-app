@@ -16,7 +16,11 @@ function load() {
     const filters = [];
     const rows = () => ({
       payment_refunds: (f) => (f.paypal_refund_id === 'REFUND-1' ? [{ id: 'refund-row' }] : []),
-      club_memberships: (f) => (f.paypal_subscription_id === 'I-SUB-1' ? [{ id: 'membership-row' }] : []),
+      club_memberships: (f) => {
+        if (f.paypal_subscription_id === 'I-SUB-1') return [{ id: 'membership-row' }];
+        if (f.paypal_order_id === 'PASS-ORDER' || f.paypal_capture_id === 'PASS-CAP') return [{ id: 'pass-row' }];
+        return [];
+      },
       payment_checkouts: (f) => {
         if (f.paypal_order_id === 'ORDER-1') return [{ id: 'checkout-by-order' }];
         if (f.paypal_capture_id === 'CAPTURE-1') return [{ id: 'checkout-by-capture' }];
@@ -49,7 +53,12 @@ function load() {
       if (name === 'npm:zod@4') return zod;
       if (name === 'npm:@supabase/supabase-js@2') return {};
       if (name === './paypal.ts') return { environment: () => 'sandbox' };
-      if (name === './membership.ts') return { reconcileMembership: async (id) => { calls.memberships.push({ reconciled: id }); } };
+      if (name === './membership.ts') return {
+        // Both entrypoints route to the same harness recorder; the production
+        // dispatcher picks the flow from the stored provider IDs.
+        reconcileMembership: async (id) => { calls.memberships.push({ reconciled: id }); },
+        reconcileMembershipRecord: async (id) => { calls.memberships.push({ reconciled: id }); },
+      };
       if (name === './commerce.ts') return {
         checked: (result) => { if (result.error) throw new Error(result.error.message); return result.data; },
         reconcileOrder: async (id, capture) => { calls.reconciled.push({ id, capture }); },
@@ -133,5 +142,14 @@ const event = (event_type, resource) => ({ id: 'WH-1', event_type, resource });
     assert.equal(calls.reconciled.length, 0);
   }
 
-  console.log('check-provider-events: 6 routing cases OK');
+  // 7. An annual-pass order carries no subscription ID; it is found by its
+  //    stored order ID and reconciled through the membership dispatcher.
+  {
+    const { api, calls, db } = load();
+    assert.equal(await api.applyProviderEvent(db, event('CHECKOUT.ORDER.APPROVED', { id: 'PASS-ORDER' })), true);
+    assert.ok(calls.memberships.some((f) => f.reconciled === 'pass-row'), 'the pass order reaches its membership');
+    assert.equal(calls.reconciled.length, 0, 'a pass order is not a ticket checkout');
+  }
+
+  console.log('check-provider-events: 7 routing cases OK');
 })();

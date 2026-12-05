@@ -1,6 +1,6 @@
 import { admin, checked, checkoutById, processRefund, reconcileOrder } from '../_shared/commerce.ts';
 import { environment } from '../_shared/paypal.ts';
-import { reconcileMembership } from '../_shared/membership.ts';
+import { reconcileMembershipRecord } from '../_shared/membership.ts';
 import { applyProviderEvent, isRelevantProviderEvent, providerEvent } from '../_shared/provider-events.ts';
 
 // Invoke on a schedule with a dedicated secret, not a member JWT. A bounded
@@ -74,11 +74,17 @@ Deno.serve(async (req) => {
         }).eq('environment', environment()).eq('event_id', row.event_id));
       }
     }
-    const memberships = checked(await db.from('club_memberships').select('id')
+    // Memberships split by provider model: legacy billing subscriptions and
+    // one-time annual pass orders. Both are recovered by the same dispatcher,
+    // so a capture whose webhook was lost is never left unfunded.
+    const subscriptions = checked(await db.from('club_memberships').select('id')
       .eq('environment', environment()).not('paypal_subscription_id', 'is', null)
       .order('updated_at').limit(25));
-    for (const m of memberships) {
-      try { await reconcileMembership(m.id); reconciled++; } catch { failed++; }
+    const passes = checked(await db.from('club_memberships').select('id')
+      .eq('environment', environment()).not('paypal_order_id', 'is', null)
+      .order('updated_at').limit(25));
+    for (const m of new Map([...subscriptions, ...passes].map((row) => [row.id, row])).values()) {
+      try { await reconcileMembershipRecord(m.id); reconciled++; } catch { failed++; }
       checked(await db.from('club_memberships').update({ updated_at: attemptedAt }).eq('id', m.id));
     }
     const refunds = checked(await db.from('payment_refunds').select('id,payment_checkouts!inner(environment)')

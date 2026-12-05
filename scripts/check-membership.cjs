@@ -21,6 +21,19 @@ const money = (value) => {
   return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
 };
 
+const MERCHANT_ID = 'Q687UR8DKMF66';
+const moneySchema = zod.object({ currency_code: zod.string(), value: zod.string() });
+// Mirrors orderSchema in supabase/functions/_shared/paypal.ts.
+const paypalOrderSchema = zod.object({
+  id: zod.string(), status: zod.string(),
+  links: zod.array(zod.object({ rel: zod.string(), href: zod.string().url() })).optional(),
+  purchase_units: zod.array(zod.object({
+    custom_id: zod.string().optional(), amount: moneySchema,
+    payee: zod.object({ merchant_id: zod.string() }),
+    payments: zod.object({ captures: zod.array(zod.object({ id: zod.string(), status: zod.string(), amount: moneySchema })).optional() }).optional(),
+  })),
+});
+
 function load({ status, startTime = START, customId = MEMBERSHIP_ID, transactions, periods = [], cancelRequestedAt = null }) {
   const state = { updates: [], upserts: [], reversals: [], calls: [], periods };
   const resolve = (table, op, filters, payload) => {
@@ -93,12 +106,103 @@ function load({ status, startTime = START, customId = MEMBERSHIP_ID, transaction
         };
       }
       if (name === './paypal.ts') {
-        return { environment: () => 'sandbox', minor: money, paypal };
+        return { environment: () => 'sandbox', minor: money, paypal, orderSchema: paypalOrderSchema,
+          required: (key) => { if (key === 'PAYPAL_MERCHANT_ID') return MERCHANT_ID; throw new Error(`missing_${key}`); } };
       }
       return require(name);
     },
   });
   return { api: moduleExports, state };
+}
+
+// Annual-pass harness: a membership with an Orders v2 order, the plan, and a
+// provider stub whose capture response the test can shape.
+function loadPass(options = {}) {
+  const MEMBERSHIP = '1e7c0c1e-1111-4a2b-9c3d-000000000001';
+  const ORDER_ID = '4AB12345CD678901E';
+  const CAPTURE_ID = '7XY12345CD678901E';
+  const state = {
+    calls: [], updates: [], rpcs: [], periodUpdates: [],
+    membership: {
+      id: MEMBERSHIP, user_id: '50ef80a5-3033-4390-9281-278f84cd0482', plan_id: 'club-pass-sandbox',
+      environment: 'sandbox', paypal_subscription_id: null, paypal_order_id: ORDER_ID,
+      paypal_capture_id: null, approval_url: 'https://www.sandbox.paypal.com/checkoutnow?token=1',
+      status: 'APPROVAL_PENDING', created_at: new Date().toISOString(), cancellation_requested_at: null,
+      hold_expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      ...options.membership,
+    },
+  };
+  const plan = { kind: 'annual_pass', amount_minor: 30000, currency: 'USD', duration_months: 12, ...options.plan };
+  const amountValue = options.value ?? '300.00';
+  const orderFor = (status, captures = []) => ({
+    id: ORDER_ID, status,
+    purchase_units: [{
+      custom_id: options.customId ?? MEMBERSHIP,
+      amount: { currency_code: 'USD', value: amountValue },
+      payee: { merchant_id: MERCHANT_ID },
+      ...(captures.length ? { payments: { captures } } : {}),
+    }],
+  });
+  const order = options.order ?? orderFor('APPROVED');
+  const captured = options.captured ?? orderFor('COMPLETED', [{ id: CAPTURE_ID, status: 'COMPLETED',
+    amount: { currency_code: 'USD', value: '300.00' } }]);
+  const db = {
+    from(table) {
+      let op = 'select';
+      let payload = null;
+      const resolve = () => {
+        if (table === 'club_memberships') {
+          if (op === 'update') { state.updates.push(payload); Object.assign(state.membership, payload); return null; }
+          return { ...state.membership };
+        }
+        if (table === 'club_plans') return { ...plan };
+        if (table === 'club_paid_periods') { state.periodUpdates.push(payload); return null; }
+        throw new Error(`unexpected table ${table}`);
+      };
+      const builder = {
+        select: () => builder,
+        update: (values) => { op = 'update'; payload = values; return builder; },
+        eq: () => builder, in: () => builder, neq: () => builder, not: () => builder,
+        single: async () => ({ data: resolve(), error: null }),
+        maybeSingle: async () => ({ data: resolve(), error: null }),
+        then: (ok, fail) => { try { ok({ data: resolve(), error: null }); } catch (error) { fail(error); } },
+      };
+      return builder;
+    },
+    rpc: async (name, args) => {
+      // Copy through JSON so the captured args are plain objects in this realm;
+      // deepStrictEqual would otherwise reject vm-realm prototypes.
+      state.rpcs.push({ name, args: JSON.parse(JSON.stringify(args)) });
+      if (name === 'fund_club_pass') state.membership.status = 'ACTIVE';
+      return { data: { id: '3e1541ba-b659-4cc5-b8f2-1fde6d7f63f9' }, error: null };
+    },
+  };
+  const paypal = async (path, method = 'GET') => {
+    state.calls.push(`${method} ${path}`);
+    if (path === `/v2/checkout/orders/${ORDER_ID}`) return order;
+    if (path === `/v2/checkout/orders/${ORDER_ID}/capture` && method === 'POST') return captured;
+    throw new Error(`unexpected provider path ${path}`);
+  };
+  const moduleExports = {};
+  const code = ts.transpileModule(fs.readFileSync('supabase/functions/_shared/membership.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  vm.runInNewContext(code, {
+    exports: moduleExports, URL, URLSearchParams, Date, Number, String, Error, Object, Array,
+    require(name) {
+      if (name === 'npm:zod@4') return zod;
+      if (name === './commerce.ts') {
+        return { admin: () => db,
+          checked: ({ data, error }) => { if (error) throw new Error(error.message); return data; } };
+      }
+      if (name === './paypal.ts') {
+        return { environment: () => 'sandbox', minor: money, paypal, orderSchema: paypalOrderSchema,
+          required: (key) => { if (key === 'PAYPAL_MERCHANT_ID') return MERCHANT_ID; throw new Error(`missing_${key}`); } };
+      }
+      return require(name);
+    },
+  });
+  return { api: moduleExports, state, ORDER_ID, CAPTURE_ID, MEMBERSHIP };
 }
 
 const completed = (value = '30.00') => ({
@@ -198,5 +302,95 @@ const completed = (value = '30.00') => ({
     assert.deepEqual(state.updates.map((u) => u.status), ['ACTIVE'], 'the live provider state is kept for review');
   }
 
-  console.log('check-membership: 9 reconciliation cases OK');
+  // The pass harness fixes these IDs; name them here so the order fixtures in
+  // cases 11 and 16 can reference them before destructuring the harness result.
+  const PASS_MEMBERSHIP = '1e7c0c1e-1111-4a2b-9c3d-000000000001';
+  const PASS_CAPTURE = '7XY12345CD678901E';
+
+  // 10. An approved annual-pass order is captured once and funds the pass with
+  //     the provider capture ID. The request ID is stable for the membership.
+  {
+    const { api, state, CAPTURE_ID, MEMBERSHIP } = loadPass();
+    const result = await api.reconcilePass(MEMBERSHIP, true);
+    assert.equal(result.status, 'ACTIVE');
+    assert.equal(state.calls.filter((c) => c.endsWith('/capture')).length, 1, 'exactly one capture');
+    assert.deepEqual(state.rpcs, [{ name: 'fund_club_pass',
+      args: { membership: MEMBERSHIP, order_id: '4AB12345CD678901E', capture_id: CAPTURE_ID } }]);
+  }
+
+  // 11. A repeated return (or a capture webhook arriving after the page) must
+  //     never capture twice; funding stays idempotent on the same capture.
+  {
+    const { api, state, MEMBERSHIP } = loadPass({ order: {
+      id: '4AB12345CD678901E', status: 'COMPLETED',
+      purchase_units: [{ custom_id: PASS_MEMBERSHIP, amount: { currency_code: 'USD', value: '300.00' },
+        payee: { merchant_id: MERCHANT_ID },
+        payments: { captures: [{ id: PASS_CAPTURE, status: 'COMPLETED',
+          amount: { currency_code: 'USD', value: '300.00' } }] } }],
+    } });
+    await api.reconcilePass(MEMBERSHIP, true);
+    assert.equal(state.calls.filter((c) => c.endsWith('/capture')).length, 0, 'no second capture');
+    assert.equal(state.rpcs.length, 1);
+  }
+
+  // 12. A capture whose amount does not match the approved plan is money we did
+  //     not agree to; it is never turned into access.
+  {
+    const { api, state, MEMBERSHIP } = loadPass({ value: '30.00' });
+    await assert.rejects(api.reconcilePass(MEMBERSHIP, true), /payment_verification_failed/);
+    assert.equal(state.calls.filter((c) => c.endsWith('/capture')).length, 0);
+    assert.equal(state.rpcs.length, 0);
+  }
+
+  // 13. An order that is not this membership is refused before capture.
+  {
+    const { api, state, MEMBERSHIP } = loadPass({ customId: 'another-membership' });
+    await assert.rejects(api.reconcilePass(MEMBERSHIP, true), /payment_verification_failed/);
+    assert.equal(state.calls.filter((c) => c.endsWith('/capture')).length, 0);
+  }
+
+  // 14. An expired hold is never captured: PayPal voids the order and a charge
+  //     after expiry would have to be refunded.
+  {
+    const { api, state, MEMBERSHIP } = loadPass({
+      membership: { hold_expires_at: new Date(Date.now() - 60_000).toISOString() } });
+    const result = await api.reconcilePass(MEMBERSHIP, true);
+    assert.equal(result.status, 'EXPIRED');
+    assert.equal(state.calls.filter((c) => c.endsWith('/capture')).length, 0);
+    assert.equal(state.rpcs.length, 0);
+  }
+
+  // 15. An approval that arrives after the member cancelled locally is a staff
+  //     decision, not an entitlement. Never auto-capture it.
+  {
+    const { api, state, MEMBERSHIP } = loadPass({ membership: { status: 'CANCELLED' } });
+    await assert.rejects(api.reconcilePass(MEMBERSHIP, true), /cancellation_after_approval_requires_review/);
+    assert.equal(state.calls.filter((c) => c.endsWith('/capture')).length, 0);
+  }
+
+  // 16. A pending capture is recorded with its provider ID (so a later reversal
+  //     can find it) but does not fund a period.
+  {
+    const { api, state, MEMBERSHIP, CAPTURE_ID } = loadPass({ captured: {
+      id: '4AB12345CD678901E', status: 'COMPLETED',
+      purchase_units: [{ custom_id: PASS_MEMBERSHIP, amount: { currency_code: 'USD', value: '300.00' },
+        payee: { merchant_id: MERCHANT_ID },
+        payments: { captures: [{ id: PASS_CAPTURE, status: 'PENDING',
+          amount: { currency_code: 'USD', value: '300.00' } }] } }],
+    } });
+    await api.reconcilePass(MEMBERSHIP, true);
+    assert.equal(state.rpcs.length, 0, 'pending money grants nothing');
+    assert.equal(state.updates.at(-1).paypal_capture_id, CAPTURE_ID);
+  }
+
+  // 17. A status read (not a return) verifies the order but never captures.
+  {
+    const { api, state, MEMBERSHIP } = loadPass();
+    const result = await api.reconcilePass(MEMBERSHIP, false);
+    assert.equal(result.status, 'APPROVAL_PENDING');
+    assert.equal(state.calls.filter((c) => c.endsWith('/capture')).length, 0);
+    assert.equal(state.rpcs.length, 0);
+  }
+
+  console.log('check-membership: 17 reconciliation cases OK');
 })();

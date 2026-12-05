@@ -90,6 +90,12 @@ values
    now() + interval '40 days', now() + interval '40 days 2 hours',
    'Cafe Punta Cana', 'Bávaro', 5, true,
    'aaaaaaaa-0000-0000-0000-000000000001', 'language_exchange', array['es','en'],
+   '22222222-2222-2222-2222-222222222222'),
+  -- Same calendar month as 00a: the second exchange in a month must be refused.
+  ('cccccccc-0000-0000-0000-00000000000d', 'Intercambio Club mismo mes', 'Same-month club exchange',
+   now() + interval '3 days', now() + interval '3 days 2 hours',
+   'Cafe Punta Cana', 'Bávaro', 5, true,
+   'aaaaaaaa-0000-0000-0000-000000000001', 'language_exchange', array['es','en'],
    '22222222-2222-2222-2222-222222222222');
 
 -- ---------------------------------------------------------------------------
@@ -100,7 +106,8 @@ update public.events set title_es='SANDBOX TEST - NO ADMISSION '||title_es,
   title_en='SANDBOX TEST - NO ADMISSION '||title_en
 where id in ('cccccccc-0000-0000-0000-000000000007','cccccccc-0000-0000-0000-000000000008',
   'cccccccc-0000-0000-0000-000000000009','cccccccc-0000-0000-0000-00000000000a',
-  'cccccccc-0000-0000-0000-00000000000b','cccccccc-0000-0000-0000-00000000000c');
+  'cccccccc-0000-0000-0000-00000000000b','cccccccc-0000-0000-0000-00000000000c',
+  'cccccccc-0000-0000-0000-00000000000d');
 insert into commerce_private.fixture_events(event_id)
 select id from public.events where title_en like 'SANDBOX TEST - NO ADMISSION%';
 
@@ -482,6 +489,8 @@ select public.staff_commerce_save('event_rules', 'cccccccc-0000-0000-0000-000000
 -- booking window) is what an unfunded member hits.
 select public.staff_commerce_save('event_rules', 'cccccccc-0000-0000-0000-00000000000b',
   jsonb_build_object('included', true, 'public_booking_opens_at', now() - interval '1 hour', 'approved', true));
+select public.staff_commerce_save('event_rules', 'cccccccc-0000-0000-0000-00000000000d',
+  jsonb_build_object('included', true, 'public_booking_opens_at', now() - interval '1 hour', 'approved', true));
 
 select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}', false);
 do $$
@@ -553,6 +562,97 @@ begin
   if not restored then raise exception 'FAIL: cancelling ahead must restore the allowance'; end if;
   re_reservable := public.reserve_club_exchange('cccccccc-0000-0000-0000-00000000000a') is not null;
   if not re_reservable then raise exception 'FAIL: a restored allowance must be usable again'; end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 4b. Annual pass: one capture, a 12-month period, one exchange per month
+-- ---------------------------------------------------------------------------
+
+insert into public.club_plans (id, environment, paypal_plan_id, kind, duration_months, amount_minor, approved_at)
+values ('club-annual-local', 'sandbox', null, 'annual_pass', 12, 30000, now());
+
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+create temp table carla_pass as select * from public.begin_club_pass('club-annual-local');
+do $$
+begin
+  if (select status from carla_pass) <> 'CREATING'
+    or (select hold_expires_at from carla_pass) is null
+    or (select paypal_order_id from carla_pass) is not null then
+    raise exception 'FAIL: a new pass attempt must be a bounded order window';
+  end if;
+  if (select id from public.begin_club_pass('club-annual-local')) <> (select id from carla_pass) then
+    raise exception 'FAIL: retrying must reuse the open pass attempt';
+  end if;
+end $$;
+
+do $$
+declare refused boolean := false; msg text;
+begin
+  begin
+    perform public.begin_club_pass('club-pass');
+  exception when others then
+    refused := true; msg := sqlerrm;
+  end;
+  if not refused or msg <> 'plan_not_annual_pass' then
+    raise exception 'FAIL: a subscription plan must not be sold as an annual pass (got: %)', coalesce(msg, 'no error');
+  end if;
+end $$;
+
+-- Service-role capture settlement. The Edge function verifies order, amount and
+-- merchant before calling this; the database enforces identity and idempotency.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000000","role":"service_role"}', false);
+update public.club_memberships set status='APPROVAL_PENDING', paypal_order_id='PASS-ORDER-LOCAL-1'
+  where id = (select id from carla_pass);
+do $$
+declare order_error boolean := false; period public.club_paid_periods;
+begin
+  begin
+    perform public.fund_club_pass((select id from carla_pass), 'WRONG-ORDER', 'PASS-CAP-LOCAL-1');
+  exception when others then
+    order_error := sqlerrm = 'order_mismatch';
+  end;
+  if not order_error then raise exception 'FAIL: funding must require the stored order'; end if;
+
+  period := public.fund_club_pass((select id from carla_pass), 'PASS-ORDER-LOCAL-1', 'PASS-CAP-LOCAL-1');
+  if period.amount_minor <> 30000 or period.currency <> 'USD'
+    or period.ends_at <> period.starts_at + interval '12 months' then
+    raise exception 'FAIL: an annual pass must fund exactly 12 months at US$300';
+  end if;
+  if (select status from public.club_memberships where id = (select id from carla_pass)) <> 'ACTIVE' then
+    raise exception 'FAIL: a completed capture must activate the pass';
+  end if;
+  -- A repeated delivery settles on the same period, never a second one.
+  if (public.fund_club_pass((select id from carla_pass), 'PASS-ORDER-LOCAL-1', 'PASS-CAP-LOCAL-1')).id <> period.id then
+    raise exception 'FAIL: funding must be idempotent on the capture ID';
+  end if;
+  if (select count(*) from public.club_paid_periods where membership_id = (select id from carla_pass)) <> 1 then
+    raise exception 'FAIL: one capture must fund exactly one period';
+  end if;
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}', false);
+do $$
+declare refused boolean := false; msg text; pass_period uuid;
+begin
+  perform public.reserve_club_exchange('cccccccc-0000-0000-0000-00000000000a');
+  begin
+    perform public.reserve_club_exchange('cccccccc-0000-0000-0000-00000000000d');
+  exception when others then
+    refused := true; msg := sqlerrm;
+  end;
+  if not refused or msg <> 'allowance_used' then
+    raise exception 'FAIL: a second exchange in the same month must be refused (got: %)', coalesce(msg, 'no error');
+  end if;
+  perform public.reserve_club_exchange('cccccccc-0000-0000-0000-00000000000b');
+  select id into pass_period from public.club_paid_periods where membership_id = (select id from carla_pass);
+  if (select count(distinct allowance_month) from public.club_session_uses
+      where period_id = pass_period and released_at is null) <> 2 then
+    raise exception 'FAIL: two months of a pass must carry two allowances';
+  end if;
+  perform public.cancel_event_rsvp('cccccccc-0000-0000-0000-00000000000a');
+  if public.reserve_club_exchange('cccccccc-0000-0000-0000-00000000000d') is null then
+    raise exception 'FAIL: cancelling ahead must free that month''s allowance';
+  end if;
 end $$;
 
 -- Partner offers: publication demands the full written approval record, and
@@ -673,7 +773,9 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
 do $$
 begin
-  if (select count(*) from public.club_memberships) <> 2 then
+  -- Ana's membership, the cancelled/other fixture membership, and Carla's
+  -- annual pass created in section 4b all predate this savepoint.
+  if (select count(*) from public.club_memberships) <> 3 then
     raise exception 'FAIL: the owner must see all memberships';
   end if;
 end $$;

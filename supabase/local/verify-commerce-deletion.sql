@@ -34,11 +34,11 @@ insert into public.payment_refunds(id,checkout_id,requested_by,reason,amount_min
 insert into public.club_paid_periods(id,membership_id,paypal_transaction_id,starts_at,ends_at,amount_minor,currency) values
  ('eeeeeeee-0000-0000-0000-000000000047','eeeeeeee-0000-0000-0000-000000000041','DELETE-LIVE',now()-interval '1 day',now()+interval '29 days',3000,'USD'),
  ('eeeeeeee-0000-0000-0000-000000000048','eeeeeeee-0000-0000-0000-000000000042','DELETE-SANDBOX',now()-interval '1 day',now()+interval '29 days',3000,'USD');
-insert into public.club_session_uses(id,period_id,event_id,user_id,released_at) values
- ('eeeeeeee-0000-0000-0000-000000000049','eeeeeeee-0000-0000-0000-000000000047','cccccccc-0000-0000-0000-000000000041','94444444-0000-0000-0000-000000000001',null),
- ('eeeeeeee-0000-0000-0000-00000000004a','eeeeeeee-0000-0000-0000-000000000047','cccccccc-0000-0000-0000-000000000041','94444444-0000-0000-0000-000000000001',now()),
- ('eeeeeeee-0000-0000-0000-00000000004b','eeeeeeee-0000-0000-0000-000000000048','cccccccc-0000-0000-0000-000000000042','94444444-0000-0000-0000-000000000002',null),
- ('eeeeeeee-0000-0000-0000-00000000004c','eeeeeeee-0000-0000-0000-000000000048','cccccccc-0000-0000-0000-000000000042','94444444-0000-0000-0000-000000000002',now());
+insert into public.club_session_uses(id,period_id,event_id,user_id,allowance_month,released_at) values
+ ('eeeeeeee-0000-0000-0000-000000000049','eeeeeeee-0000-0000-0000-000000000047','cccccccc-0000-0000-0000-000000000041','94444444-0000-0000-0000-000000000001',date_trunc('month',now())::date,null),
+ ('eeeeeeee-0000-0000-0000-00000000004a','eeeeeeee-0000-0000-0000-000000000047','cccccccc-0000-0000-0000-000000000041','94444444-0000-0000-0000-000000000001',(date_trunc('month',now())+interval '1 month')::date,now()),
+ ('eeeeeeee-0000-0000-0000-00000000004b','eeeeeeee-0000-0000-0000-000000000048','cccccccc-0000-0000-0000-000000000042','94444444-0000-0000-0000-000000000002',date_trunc('month',now())::date,null),
+ ('eeeeeeee-0000-0000-0000-00000000004c','eeeeeeee-0000-0000-0000-000000000048','cccccccc-0000-0000-0000-000000000042','94444444-0000-0000-0000-000000000002',(date_trunc('month',now())+interval '1 month')::date,now());
 insert into public.event_rsvps(event_id,user_id,club_session_use_id) values
  ('cccccccc-0000-0000-0000-000000000041','94444444-0000-0000-0000-000000000001','eeeeeeee-0000-0000-0000-000000000049'),
  ('cccccccc-0000-0000-0000-000000000042','94444444-0000-0000-0000-000000000002','eeeeeeee-0000-0000-0000-00000000004b');
