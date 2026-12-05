@@ -1528,6 +1528,62 @@ the per-event `payment_event_terms` row:
 
 ---
 
+## Annual pass rework — 2026-12-05
+
+The owner chose option (a) from the blocker below: the Club Pass is a **one-time
+annual pass**, not a monthly subscription. US$300 charged once, a 12-month paid
+period, and one included in-person exchange for each calendar month of that
+period (12 per pass). No automatic renewal and no stored billing agreement, so
+there is nothing for a member to cancel at PayPal.
+
+### Built, applied and verified
+
+- `20261205000000_club_annual_pass.sql` adds plan `kind`
+  (`subscription` | `annual_pass`) and `duration_months`, membership
+  `paypal_order_id` / `paypal_capture_id` / `hold_expires_at`, the per-month
+  exchange index `club_one_exchange_per_month`, `begin_club_pass`,
+  `fund_club_pass`, and a month-aware `reserve_club_exchange`. The rollback
+  restores the per-period exchange shape.
+- Applied to `ccbxqpsxfgqqrwpkofba` on 2026-12-05 with owner approval.
+  Verified after apply: `club-pass-sandbox` is `annual_pass` /
+  `duration_months = 12` / `amount_minor = 30000` / `USD` /
+  `paypal_plan_id = null` and still approved; the new columns, indexes and both
+  functions exist; `club_session_uses` had 0 rows to backfill.
+- Edge Functions redeployed the same day: `paypal-membership` v11,
+  `paypal-reconcile` v12, `paypal-webhook` v12. Every changed file was checked
+  against the committed source by FNV-1a over UTF-8 bytes — membership
+  `11800/887b43cf`, provider-events `4309/3bb22917`, membership index
+  `6755/f49d124b`, reconcile index `5668/2f1793c2`, webhook index unchanged at
+  `2741/50a7578e`. Probes: `paypal-membership` answers
+  `409 authentication_required` without a token, `paypal-reconcile` answers
+  `401` without `PAYPAL_RECONCILE_SECRET`.
+- The plan is chosen server-side as the single approved `annual_pass` row for
+  the environment; two would raise `plan_ambiguous` rather than guess a price.
+- Local proof, all green: `scripts/db-local.sh` (full and `--rollback`), 17
+  membership cases, 7 provider-event cases, and the money, reconcile, website
+  and auth-return suites, plus `tsc --noEmit`.
+
+### Not proven — the honest boundary
+
+- **No annual pass has been purchased in sandbox.** `purchases_enabled` is
+  still `false`. Buyer D's stored session expired without a refresh token, and
+  the project offers only Apple/Google or OTP sign-in; the helper that minted
+  fixture sessions is the `410` stub. A password was supplied, but Supabase
+  answers `invalid_credentials` while `auth.users.encrypted_password` is set and
+  the address is confirmed — so the value does not match. The account becomes
+  reachable again after an owner password reset in Authentication → Users, or
+  from a pasted session token.
+- **The deployed website is still the previous client.** The Pages bundle at
+  `https://commerce-preview.nomadalingo.pages.dev` contains no
+  `paypal_order_id` / `annual_pass` code, so its `/club-pass` cannot drive an
+  annual-pass order. Wiring that path needs a web redeploy, which would ship
+  this working tree; it has not been done.
+- **No exchange allowance can be exercised live.** `club_event_rules` is empty,
+  and the only sandbox event (`c450b6b8-…`, `language_exchange`, 2027-01-03)
+  has no approved rule, so `reserve_club_exchange` refuses every attempt.
+
+---
+
 ## Identifiers and records
 
 | Item | Value |
@@ -1550,7 +1606,8 @@ the per-event `payment_event_terms` row:
 | 2026-12-02 | Paid tickets and Club Pass are built and locally proven but **no PayPal request has ever executed**: no sandbox client id/secret, merchant id, webhook id or plan id. `OFFICIAL_WEB_ORIGIN` is decided: `https://nomadalingoapp.expo.app` (the brand domain returned Cloudflare 522). The four migrations are applied; the plan seed and every Edge secret are not. | Create the PayPal sandbox app, product/plan and webhook (dashboard-only: no API creates a REST app); add the Edge secrets; seed `club_plans`; run the sandbox smoke test in the new payment section. No live payment until that passes and `PAYPAL_LIVE_APPROVED=true` is set deliberately. | OPEN |
 | 2026-12-02 | The four payment migrations are **applied and verified** on `ccbxqpsxfgqqrwpkofba` (`payment_ledger`, `payment_seats`, `club_benefits`, `commerce_recovery`), one at a time with a verification query after each. `commerce_settings` is `sandbox` / `purchases_enabled = false`; `club_plans` is empty. Rollback files exist and pass the local harness. | Seed the sandbox plan with a real PayPal plan id and `approved_at`, deploy the functions, then set `purchases_enabled = true` only after the sandbox test passes. Export payment rows before any rollback after real sales. | RESOLVED |
 | 2026-12-02 | Payment recovery is unscheduled: `.github/workflows/paypal-reconcile.yml` is written but not pushed, and `PAYPAL_RECONCILE_SECRET` does not exist. A closed browser after approval can leave a capture unrecovered. | Push the workflow, add the secret, and confirm one manual run returns 200/207 before enabling purchases. **2026-12-05:** the secret now exists and manual invocations work (`{"reconciled":…,"failed":0}`); only pushing the workflow remains. | OPEN |
-| 2026-12-05 | **The Club Pass cannot be bought without a PayPal account.** Proven live twice over: a subscription's approval page is a login wall with no card or guest option, and the merchant settings page states guest checkout does not apply to subscription buttons. Ticket buyers are only partly covered too — guest card is offered per buyer country (US yes, DO forced to create an account). | Owner decides the product model before Gate 5 metadata is written: (a) one-time annual pass via Orders v2, where the guest card path already works, (b) keep the account-required subscription, (c) ACDC/vault billing, or (d) another provider. Changing pricing or the subscription model is an owner call, not an implementation change. | OPEN |
+| 2026-12-05 | **The Club Pass cannot be bought without a PayPal account.** Proven live twice over: a subscription's approval page is a login wall with no card or guest option, and the merchant settings page states guest checkout does not apply to subscription buttons. Ticket buyers are only partly covered too — guest card is offered per buyer country (US yes, DO forced to create an account). | Owner decides the product model before Gate 5 metadata is written: (a) one-time annual pass via Orders v2, where the guest card path already works, (b) keep the account-required subscription, (c) ACDC/vault billing, or (d) another provider. Changing pricing or the subscription model is an owner call, not an implementation change. **2026-12-05:** the owner chose the one-time annual pass via Orders v2, where the guest card path already works; built, applied and deployed — see “Annual pass rework”. | RESOLVED |
+| 2026-12-05 | The annual pass is deployed but **unproven against PayPal**: no capture has executed, because a buyer session cannot be obtained. Buyer D's stored token expired without a refresh token, sign-in is Apple/Google or OTP only, the session helper is the `410` stub, and the supplied password returns `invalid_credentials` although the account has a password set and a confirmed address. Separately, the live Pages bundle is the previous client (no `annual_pass` code), so the website's own button cannot start the order, and `club_event_rules` is empty so no exchange allowance can be reserved. | Reset buyer D's password in the dashboard (or paste a session token), then run create → PayPal guest card → return → capture and verify `ACTIVE` plus a 12-month period; seed one approved sandbox rule to prove `allowance_used` and release-on-cancel. A web redeploy is a separate decision because it ships the working tree. | OPEN |
 | 2026-12-02 | Commercial inputs for the paid scope are missing: no ticket prices, no included-session dates, no approved refund/cancellation policy, no approved partner offer. | Owner supplies prices, included session dates and final policy; approves each partner's written offer before publication. Staff can enter them at `/staff/commerce`. | OPEN |
 | 2026-12-02 | Prototype QA fixtures and demo2's temporary owner access remain in production; the test also changed one original attendance timestamp/checker. | Approve narrowly scoped removal of 3 opt-ins, 2 added attendance rows and the demo2 owner role, plus restoration of the original attendance metadata documented above. Then verify counts, metrics and the staff guard. | OPEN |
 | 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` was `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging were down for all live users. | Resolved by the owner from the dashboard. Verified: `ACTIVE_HEALTHY`, auth `200`, 8 profiles / 3 events / 1 RSVP intact. Standing risk: free-plan inactivity pause recurs without a Pro plan or scheduled activity. | RESOLVED |
