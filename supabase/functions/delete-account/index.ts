@@ -5,6 +5,7 @@
 // identity proven by the caller's JWT.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { environment, paypal } from '../_shared/paypal.ts';
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -50,6 +51,44 @@ Deno.serve(async (req: Request) => {
   }
 
   const userId = userData.user.id;
+
+  // A Club Pass subscription bills independently of this account. Deleting the
+  // profile would orphan it — the member would keep being charged with no way
+  // to cancel. So renewal is cancelled first, and deletion fails closed when
+  // that cannot be confirmed.
+  const open = await admin
+    .from('club_memberships')
+    .select('id,paypal_subscription_id,status,environment')
+    .eq('user_id', userId)
+    .not('status', 'in', '(CANCELLED,EXPIRED)');
+  if (open.error) {
+    return json({ error: 'account_unavailable' }, 500);
+  }
+  const subscriptions = (open.data ?? []).filter((row) => row.paypal_subscription_id);
+  if (subscriptions.length > 0) {
+    if (subscriptions.some((row) => row.environment !== environment())) {
+      return json({ error: 'subscription_environment_mismatch' }, 409);
+    }
+    try {
+      for (const row of subscriptions) {
+        await paypal(
+          `/v1/billing/subscriptions/${encodeURIComponent(row.paypal_subscription_id)}/cancel`,
+          'POST',
+          { reason: 'Account deletion requested in the app' },
+        );
+      }
+    } catch {
+      // Never report the account as deleted when a renewal may still charge it.
+      return json({ error: 'subscription_cancel_failed' }, 409);
+    }
+    const cancelled = await admin
+      .from('club_memberships')
+      .update({ status: 'CANCELLED', cancellation_requested_at: new Date().toISOString() })
+      .in('id', subscriptions.map((row) => row.id));
+    if (cancelled.error) {
+      return json({ error: 'subscription_cancel_failed' }, 409);
+    }
+  }
 
   // Profiles, messages, requests, blocks and reports cascade from auth.users.
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);

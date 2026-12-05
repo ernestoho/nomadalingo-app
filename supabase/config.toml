@@ -26,3 +26,21 @@ enable_confirmations = false
 
 [functions.delete-account]
 verify_jwt = true
+
+# Member-facing payment entrypoints authenticate the caller inside the function
+# (auth.getUser on the bearer token) before touching any money row.
+[functions.paypal-checkout]
+verify_jwt = true
+
+[functions.paypal-membership]
+verify_jwt = true
+
+# PayPal has no Supabase JWT. The function verifies PayPal's own transmission
+# signature before storing or acting on an event.
+[functions.paypal-webhook]
+verify_jwt = false
+
+# Called by the scheduled workflow with a dedicated bearer secret, not a member
+# JWT. The function rejects anything else before opening a database client.
+[functions.paypal-reconcile]
+verify_jwt = false

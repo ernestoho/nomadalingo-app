@@ -1,0 +1,66 @@
+name: Payment reconciliation
+
+# Calls `paypal-reconcile` every fifteen minutes.
+#
+# The worker recovers captures whose browser return never arrived, releases
+# expired holds that never captured, drains durable webhook receipts that could
+# not be routed when they arrived, refreshes Club Pass subscriptions, and
+# finishes refunds. The function itself is bounded (25 rows per queue, oldest
+# first) and escalates webhook rows older than 24 hours to `review_required`
+# instead of retrying forever.
+#
+# Secrets required (Settings → Secrets and variables → Actions):
+#   PAYPAL_RECONCILE_SECRET   the function's bearer token, not a member JWT
+#
+# Until it exists the job skips with a warning. It never runs against live
+# payments unless the Edge Function also has PAYMENTS_ENABLED=true and, for
+# live, PAYPAL_LIVE_APPROVED=true.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payment-reconciliation
+  cancel-in-progress: false
+
+env:
+  SUPABASE_URL: https://ccbxqpsxfgqqrwpkofba.supabase.co
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the worker secret is configured
+        id: guard
+        env:
+          RECONCILE_SECRET: ${{ secrets.PAYPAL_RECONCILE_SECRET }}
+        run: |
+          if [ -z "$RECONCILE_SECRET" ]; then
+            echo "::warning::Not reconciling yet — missing secret PAYPAL_RECONCILE_SECRET. Add it in Settings → Secrets and variables → Actions."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Reconcile
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          RECONCILE_SECRET: ${{ secrets.PAYPAL_RECONCILE_SECRET }}
+        run: |
+          status=$(curl --silent --show-error --output /tmp/reconcile.json --write-out '%{http_code}' \
+            --request POST \
+            --header "Authorization: Bearer $RECONCILE_SECRET" \
+            "$SUPABASE_URL/functions/v1/paypal-reconcile")
+          cat /tmp/reconcile.json
+          # 200: all queues handled. 207: some rows need another attempt.
+          # 401: the secret is wrong. 503: PayPal or the database is unavailable.
+          case "$status" in
+            200|207) exit 0 ;;
+            *) echo "::error::paypal-reconcile returned HTTP $status"; exit 1 ;;
+          esac

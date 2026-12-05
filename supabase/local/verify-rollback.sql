@@ -60,6 +60,61 @@ begin
     raise exception 'FAIL: an avatars storage policy survived the rollback';
   end if;
 
+  -- The payment and Club Pass release must leave no shape behind.
+  if exists(select 1 from pg_namespace where nspname='commerce_private') then
+    raise exception 'FAIL: sandbox isolation schema survived rollback';
+  end if;
+  if exists (
+    select 1 from unnest(array['payment_event_terms', 'payment_checkouts', 'payment_refunds',
+                               'club_plans', 'club_memberships', 'club_paid_periods',
+                               'club_event_rules', 'club_session_uses', 'club_partner_offers',
+                               'club_perk_claims', 'paypal_webhook_events', 'commerce_settings']) t
+     where to_regclass('public.' || t) is not null
+  ) then
+    raise exception 'FAIL: a payment/Club Pass table survived the rollback';
+  end if;
+
+  select string_agg(column_name, ', ') into leftovers
+    from information_schema.columns
+   where table_schema = 'public'
+     and table_name = 'event_rsvps'
+     and column_name in ('payment_checkout_id', 'payment_invitation', 'club_session_use_id');
+  if leftovers is not null then
+    raise exception 'FAIL: event_rsvps still has % after rollback', leftovers;
+  end if;
+
+  if exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname in (
+       'begin_event_checkout', 'join_paid_waitlist', 'lock_checkout_capture',
+       'finish_checkout_capture', 'release_checkout', 'assert_booking_window',
+       'club_current_period', 'reserve_club_exchange', 'claim_club_perk',
+       'redeem_club_perk', 'club_available_offers', 'begin_club_membership',
+       'request_ticket_refund', 'finish_ticket_refund', 'cancel_event_payments',
+       'guard_commerce_environment', 'staff_commerce_save', 'staff_commerce_status',
+       'free_claim_event_seat', 'free_confirm_event_seat', 'free_promote_waitlist',
+       'free_cancel_event_rsvp', 'free_check_in_attendee', 'free_check_in_self',
+       'legacy_event_roster')
+  ) then
+    raise exception 'FAIL: a payment/Club Pass function survived the rollback';
+  end if;
+
+  -- The shipped roster and sweeper must be back under their own names, and the
+  -- sweeper must no longer know about payment holds.
+  if not exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = 'event_roster'
+  ) then
+    raise exception 'FAIL: event_roster was not restored';
+  end if;
+  if exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = 'expire_waitlist_holds'
+       and p.prosrc like '%payment_checkout_id%'
+  ) then
+    raise exception 'FAIL: expire_waitlist_holds still filters on payment_checkout_id';
+  end if;
+
   -- And the 1.0 read policy must be back, exactly as it shipped.
   if not exists (
     select 1 from pg_policies

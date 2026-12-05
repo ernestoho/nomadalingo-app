@@ -1,0 +1,9 @@
+# Cloudflare Pages rules for the exported web build.
+#
+# `app.json` uses `web.output: "single"`, so the export is one index.html that
+# resolves every route in the client router. Without this rule a deep link such
+# as /e/<slug> or /club-pass would answer 404 at the edge instead of booting
+# the app. Real files under the same prefix (privacy.html, icons/, _expo/)
+# are served first; this rule only catches the rest.
+
+/*  /index.html  200

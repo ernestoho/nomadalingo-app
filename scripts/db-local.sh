@@ -77,6 +77,20 @@ psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-meetu
 echo "==> verify venues, sponsors and photos"
 psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-venues.sql"
 
+echo "==> verify commerce (tickets, refunds, Club Pass)"
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-commerce.sql"
+
+echo "==> verify same-project sandbox isolation"
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-sandbox-isolation.sql"
+
+echo "==> verify isolation lock ordering"
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-isolation-lock-order.sql"
+
+echo "==> verify commerce profile deletion"
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/verify-commerce-deletion.sql"
+
+DB_NAME="$DB_NAME" python3 "${ROOT}/scripts/test-isolation-races.py"
+
 # ---------------------------------------------------------------------------
 # Case 1 — two members competing for the final seat, in two real sessions.
 # The event has capacity 1 and no RSVPs. Exactly one claim may succeed; the
@@ -273,6 +287,132 @@ echo "==> redeem race passed (${REDEEM_A} + ${REDEEM_B} successes)"
 rm -rf "${CLAIM_DIR}" "${REDEEM_DIR}"
 
 # ---------------------------------------------------------------------------
+# Case 8 — two members, one paid seat.
+#
+# Both sessions pass the capacity read before either writes. The event row
+# lock in begin_event_checkout is what has to serialize them. Expected: exactly
+# one checkout, one refusal, and one held seat.
+# ---------------------------------------------------------------------------
+
+PAID_RACE_EVENT='cccccccc-0000-0000-0000-000000000009'
+psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/commerce-race-fixtures.sql"
+ANA='95555555-5555-5555-5555-555555555555'
+BRUNO='96666666-6666-6666-6666-666666666666'
+PAID_DIR="$(mktemp -d)"
+
+begin_paid_checkout() {
+  if psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -A -t \
+    -c "select set_config('request.jwt.claims', '{\"sub\":\"$1\",\"role\":\"authenticated\"}', false);" \
+    -c "select id from public.begin_event_checkout('${PAID_RACE_EVENT}');" >"$2" 2>&1; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+echo "==> race: two members, one paid seat"
+begin_paid_checkout "$ANA" "${PAID_DIR}/ana.out" > "${PAID_DIR}/ana.status" &
+PAID_A_PID=$!
+begin_paid_checkout "$BRUNO" "${PAID_DIR}/bruno.out" > "${PAID_DIR}/bruno.status" &
+PAID_B_PID=$!
+wait "$PAID_A_PID" || true
+wait "$PAID_B_PID" || true
+
+PAID_SUCCESSES=$(( $(cat "${PAID_DIR}/ana.status") + $(cat "${PAID_DIR}/bruno.status") ))
+if [ "$PAID_SUCCESSES" -ne 1 ]; then
+  echo "PAID RACE FAILED: ${PAID_SUCCESSES} checkouts for one paid seat" >&2
+  exit 1
+fi
+
+if ! grep -q "event_full" "${PAID_DIR}/ana.out" "${PAID_DIR}/bruno.out"; then
+  echo "PAID RACE FAILED: the losing attempt was not refused with event_full" >&2
+  exit 1
+fi
+
+PAID_CHECKOUTS="$(psql -d "$DB_NAME" -A -t -c "
+  select count(*) from public.payment_checkouts
+   where event_id = '${PAID_RACE_EVENT}';")"
+PAID_SEATS="$(psql -d "$DB_NAME" -A -t -c "
+  select count(*) from public.event_rsvps
+   where event_id = '${PAID_RACE_EVENT}';")"
+
+if [ "$PAID_CHECKOUTS" -ne 1 ] || [ "$PAID_SEATS" -ne 1 ]; then
+  echo "PAID RACE FAILED: ${PAID_CHECKOUTS} checkouts / ${PAID_SEATS} seats" >&2
+  exit 1
+fi
+
+echo "==> paid seat race passed (one checkout, one held seat)"
+rm -rf "${PAID_DIR}"
+
+# ---------------------------------------------------------------------------
+# Case 9 — release and capture race for the same checkout.
+#
+# Both transitions lock the event row, so they serialize. Expected: exactly one
+# wins; a released checkout has no seat, a capturing checkout still does. What
+# must never happen is both succeeding — money captured against a released seat.
+# ---------------------------------------------------------------------------
+
+CAPTURE_RACE_EVENT='cccccccc-0000-0000-0000-00000000000c'
+CARLA='97777777-7777-7777-7777-777777777777'
+CAPTURE_DIR="$(mktemp -d)"
+
+CAPTURE_CHECKOUT="$(psql -d "$DB_NAME" -q -A -t \
+  -c "select set_config('request.jwt.claims', '{\"sub\":\"${CARLA}\",\"role\":\"authenticated\"}', false);" \
+  -c "select id from public.begin_event_checkout('${CAPTURE_RACE_EVENT}');" | tail -1)"
+
+psql -d "$DB_NAME" -q -c "
+  update public.payment_checkouts
+     set state = 'approval_pending', paypal_order_id = 'ORDER-RACE-1'
+   where id = '${CAPTURE_CHECKOUT}';"
+
+release_or_capture() {
+  if psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -A -t \
+    -c "$1" >"$2" 2>&1; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+echo "==> race: release versus capture"
+release_or_capture "select public.release_checkout('${CAPTURE_CHECKOUT}','cancelled');" \
+  "${CAPTURE_DIR}/release.out" > "${CAPTURE_DIR}/release.status" &
+REL_PID=$!
+release_or_capture "select public.lock_checkout_capture('${CAPTURE_CHECKOUT}');" \
+  "${CAPTURE_DIR}/capture.out" > "${CAPTURE_DIR}/capture.status" &
+CAP_PID=$!
+wait "$REL_PID" || true
+wait "$CAP_PID" || true
+
+CAPTURE_SUCCESSES=$(( $(cat "${CAPTURE_DIR}/release.status") + $(cat "${CAPTURE_DIR}/capture.status") ))
+if [ "$CAPTURE_SUCCESSES" -ne 1 ]; then
+  echo "CAPTURE RACE FAILED: ${CAPTURE_SUCCESSES} transitions won, expected 1" >&2
+  exit 1
+fi
+
+CAPTURE_STATE="$(psql -d "$DB_NAME" -A -t -c "
+  select state from public.payment_checkouts where id = '${CAPTURE_CHECKOUT}';")"
+CAPTURE_SEATS="$(psql -d "$DB_NAME" -A -t -c "
+  select count(*) from public.event_rsvps where payment_checkout_id = '${CAPTURE_CHECKOUT}';")"
+
+case "$CAPTURE_STATE" in
+  capturing) EXPECTED_SEATS=1 ;;
+  cancelled) EXPECTED_SEATS=0 ;;
+  *)
+    echo "CAPTURE RACE FAILED: unexpected state '${CAPTURE_STATE}'" >&2
+    exit 1
+    ;;
+esac
+
+if [ "$CAPTURE_SEATS" -ne "$EXPECTED_SEATS" ]; then
+  echo "CAPTURE RACE FAILED: state ${CAPTURE_STATE} with ${CAPTURE_SEATS} seats" >&2
+  exit 1
+fi
+
+echo "==> release/capture race passed (${CAPTURE_STATE}, ${CAPTURE_SEATS} seat)"
+rm -rf "${CAPTURE_DIR}"
+
+# ---------------------------------------------------------------------------
 # Optional: prove the way back.
 #
 # The migrations are additive, and that claim is only worth something if the
@@ -281,6 +421,7 @@ rm -rf "${CLAIM_DIR}" "${REDEEM_DIR}"
 # ---------------------------------------------------------------------------
 
 if [ "${1:-}" = "--rollback" ]; then
+  psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "${ROOT}/supabase/local/cleanup-commerce-race-fixtures.sql"
   echo "==> rollback: applying down migrations (reverse order)"
   for down in $(ls -r "${ROOT}"/supabase/rollback/*.down.sql); do
     echo "  $(basename "$down")"

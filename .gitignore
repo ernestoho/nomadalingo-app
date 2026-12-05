@@ -65,3 +65,6 @@ skills-lock.json
 
 # Local preview captures (not shipped)
 preview/
+
+# Local web export used for the commerce preview
+/dist-commerce/
