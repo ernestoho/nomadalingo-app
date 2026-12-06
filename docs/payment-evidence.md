@@ -106,17 +106,30 @@ So the experiment has to control for it:
    **guest payments** setting. Both are dashboard reads, both belong in this file
    before the experiment runs.
 
+   **Both were measured on 2026-12-06, from the developer dashboard:**
+
+   - the REST app **`NomadaLingo Staging`** is bound to the sandbox business
+     account `sb-47wide…@business.example.com`, and that account's country is
+     **DO** — read twice, once in the accounts table and once on the account
+     page, which also reports account id `Q687UR8DKMF66`, status `Verified`,
+     phone `809…` and a USD balance;
+   - there is **no guest-payments setting to read**. That account's settings are
+     `Payment Review` and `Negative Testing`, nothing else. The classic
+     "PayPal account optional" toggle is not exposed in the sandbox merchant UI
+     or in the developer dashboard, so this half of the question has no value:
+     there is no switch to turn on.
+
    **The `paypal-sandbox` MCP cannot answer step 0, or start step 2.** Measured
    2026-12-06, it exposes ten tools and no more: create/list/send invoices
    (single and bulk), create/list payment links and one payment-link status
    lookup, list disputes, and transaction search. None reads account or merchant
    configuration, and none creates an Orders v2 order — so neither the merchant
    country nor the guest-payments flag is reachable from here, and the approval
-   URL still has to come from the deployed function. What it *can* do is
-   cross-check money after the fact: `list_transactions` over a date range
-   returns captures and refunds with status and timestamps, which is a second
-   source for §1, and `list_disputes` covers the chargeback question. Both are
-   reads.
+   URL still has to come from the deployed function. Its `list_transactions` is
+   still useful for §1: it returned the ten captures and refunds of 5–6 Dec in
+   one call, with status and instrument — though it **omits**
+   `1JJ86993T0750870R`, which the merchant dashboard does show, so treat it as a
+   cross-check, not the record.
 1. Use a fresh browser profile, or a private window with no PayPal cookies, and
    do not sign in at any point.
 2. Start the order through the deployed function (`action: 'create'`) so it
@@ -136,6 +149,34 @@ So the experiment has to control for it:
 | Card form on a clean profile, DO billing address, capture succeeds | Requirement met for DO buyers. Record it and move on; no provider change. |
 | Login only on a clean profile, DO billing address | PayPal does not offer guest card to this merchant/buyer combination. Options are a Dominican acquirer or a merchant entity in a supported country — see the launch record. |
 | Card form on a clean profile, but capture refused for a DO card | The card option exists but the issuing country is declined; the same two options apply. |
+
+### 2.1 The $5 payment that looks like a card guest, and is not
+
+Before trusting any observation, know that the record already contains a false
+positive. Live checkout `c230eadc-46cd-4439-9376-7fb17dcb73cd` is `confirmed`
+with capture `1JJ86993T0750870R`, 500 minor, webhooks
+`CHECKOUT.ORDER.APPROVED` 19:26:35Z and `PAYMENT.CAPTURE.COMPLETED` 19:27:06Z on
+2026-12-05, and the merchant dashboard labels the payer **“Sandbox Guest”** with
+`guest.card@example.com`, which reads like a guest card payment.
+
+It is not one. The `CHECKOUT.ORDER.APPROVED` payload we stored says:
+
+```
+payment_source.paypal.account_id      RKWA4VYUP3XRQ
+payment_source.paypal.account_status  UNVERIFIED
+payment_source.paypal.address.country_code  US
+```
+
+A card guest has no `account_id`. This payer is a PayPal **account** — a sandbox
+personal account named “Sandbox Guest”, outside the four accounts the developer
+dashboard lists — that paid with PayPal. So:
+
+- it proves the ticket path end to end with a real capture, and nothing more;
+- it does **not** prove that a buyer without a PayPal account can enter a card;
+- any future “it worked” claim needs `payment_source.card` in the approved-order
+  payload, or a capture whose payer has no `account_id`. The payer name and the
+  email are not evidence.
+
 
 ## 3. Never in this file
 
