@@ -73,15 +73,27 @@ the owner can paste.
 A database is not portable until the repository can reproduce it. Staging has
 been edited by hand at least once, so this is not a formality.
 
+**Measured on 2026-12-06 — the two lists do not share identifiers.** The live
+project's `supabase_migrations.schema_migrations` holds 22 rows with
+CLI-generated versions (`20261024004125 init_schema`,
+`20261205204316 club_annual_pass`). The repository holds 23 files with
+hand-written versions (`20261023000000_init.sql`,
+`20261205000000_club_annual_pass.sql`). Consequently:
+
+- a naive “diff the lists” reconciliation reports 100% mismatch;
+- `npx supabase db push` compares by version string, so against the live project
+  it would attempt to apply all 23 files again;
+- the counts differ by one, so at least one file's applied identity is not
+  obvious from names alone and has to be established file by file.
+
 1. **Applied versions in staging.**
    ```sql
    select version, name from supabase_migrations.schema_migrations order by version;
    ```
-2. **Compare with the files.** `supabase/migrations/` currently holds 23
-   versions, ending at `20261205000000_club_annual_pass.sql`. Any version in
-   staging without a matching file is drift: it must be written as a migration,
-   proven on a local replay, and committed — otherwise the repo cannot rebuild
-   staging and the promotion copies something unreviewed.
+2. **Build the mapping.** For each repository file, name the applied version it
+   corresponds to, proven by the objects it creates — not by the name. Any
+   applied version with no file is drift made in the dashboard; any file with no
+   applied version is either unapplied or a duplicate.
 3. **Schema diff, not just versions.** From a machine that is linked to staging:
    ```sh
    npx supabase db diff --linked --schema public,commerce_private -f drift.sql
@@ -96,6 +108,14 @@ been edited by hand at least once, so this is not a formality.
 **Gate: zero unexplained differences.** Until then the honest statement is “the
 repository builds *a* schema, not staging's schema”.
 
+**Resolving the identifier mismatch.** Once §3 proves schema equality, rename
+the repository files to the applied versions — `20261205000000_club_annual_pass.sql`
+becomes `20261205204316_club_annual_pass.sql`, and the rollback file follows.
+That makes the CLI agree with the database permanently, and it is preferable to
+inserting baseline rows into `schema_migrations`, which would leave the
+repository lying about what runs where. Renaming must happen in one commit that
+touches no SQL.
+
 ## 4. Promotion runbook (staging → live)
 
 1. **Freeze.** No new migrations on staging; record the exact staging commit and
@@ -104,12 +124,20 @@ repository builds *a* schema, not staging's schema”.
 3. **Apply the missing versions to live, in order.** They are additive;
    `supabase/rollback/` covers 8 of the 23. Say the rest out loud: the 15
    earliest have no rollback file, so a bad promotion there is forward-fixed,
-   not reverted. That is exactly why steps 1–2 exist.
+   not reverted. That is exactly why steps 1–2 exist. Use `supabase db push`
+   only after §3's rename has landed; before that the CLI sees every file as
+   unapplied.
 4. **Config rows, explicitly, environment-scoped.** `club_plans` (live rows only,
    `approved_at` set only after the owner approves the price), `commerce_settings`,
    `payment_event_terms` for real events, `club_event_rules` for real events.
    Never `insert into … select … from staging`: that is how sandbox rows would
    arrive. Each insert is written out and reviewed.
+   Measured on 2026-12-06, the live project holds **no live configuration yet**:
+   `club_plans` has one row (`club-pass-sandbox`, `environment = 'sandbox'`), and
+   `commerce_settings` is the sandbox singleton with `purchases_enabled = false`.
+   So this step creates rows rather than reconciling them — which makes it
+   reviewable, and also means the live plan row is the one that sets the live
+   price.
 5. **Functions.** Deploy the same commit to live, then set live secrets (names
    only, values never in the repo). `PAYMENTS_ENABLED` stays `false`.
 6. **Verify.** `npx tsc --noEmit`, `bash scripts/db-local.sh` (and
@@ -142,8 +170,10 @@ explicit config insert list in §4.4.
    events and history are untouched. A wipe-and-restore from staging is a
    destructive production operation and needs its own explicit approval, not
    this plan.
-3. **Existing live config** — whether `commerce_settings` and `club_plans`
-   already hold live rows that must be reconciled rather than inserted.
+3. **Existing live config** — answered 2026-12-06: there is none. `club_plans`
+   holds only `club-pass-sandbox` (`environment = 'sandbox'`) and
+   `commerce_settings` is the sandbox singleton with `purchases_enabled = false`.
+   Promotion creates live rows; it does not reconcile them.
 
 ## 7. What this plan deliberately leaves alone
 
