@@ -31,6 +31,7 @@ Before acting, match the task to a trigger and read the file **in full**.
 | Any Google Play work | `docs/google-play-submission.md` |
 | Running a QA pass or deciding "is it ready" | `docs/quality-assurance-checklist.md` |
 | Previewing or driving the running app | `docs/maestro-preview.md` |
+| Moving schema or data between staging and live, or "move the database" | `docs/environments.md` |
 | Preparing any release or submission | `docs/app-store-submission.md` §3 + requirements refresh |
 | Something failed in review | `docs/app-launch-playbook.md` Phase 11 |
 

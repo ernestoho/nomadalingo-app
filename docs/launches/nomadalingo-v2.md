@@ -1652,6 +1652,16 @@ a DO billing address and record whether the page shows card fields at all.
 Until that observation exists, “PayPal can do this for DO” is an assumption, and
 the production rollout stays on hold as the owner already decided.
 
+### Staging reported green — 2026-12-06
+
+The owner reports that the full suite passes on the staging project
+`kaomvtrzmdzpbqjevaqq`, including the annual pass purchase and its automatic
+refund, with only Dominican card payment still open. That project sits in a
+different organisation from the agent's Supabase connection, so the capture and
+refund ids still have to be confirmed there — the read-only queries are in
+`docs/payment-evidence.md` — before this record treats them as proven. The
+promotion path from staging is planned in `docs/environments.md`.
+
 ---
 
 ## Identifiers and records
