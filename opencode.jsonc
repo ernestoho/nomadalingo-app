@@ -3,13 +3,5 @@
   "instructions": ["docs/agent-operating-rules.md"],
   "experimental": {
     "todo": true
-  },
-  "mcp": {
-    "servers": {
-      "draftbit": {
-        "type": "remote",
-        "url": "https://draftbit.com"
-      }
-    }
   }
 }
