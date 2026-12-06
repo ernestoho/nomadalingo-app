@@ -49,8 +49,11 @@ When the screens move and the preview is stale:
 
 ```sh
 git fetch origin
-git branch -f preview/draftbit origin/feat/paypal-tickets-club-pass
+# --no-track matters: without it the mirror silently starts tracking the
+# feature branch, and a later `git push` from it would push there.
+git branch -f --no-track preview/draftbit origin/feat/paypal-tickets-club-pass
 git push --force-with-lease origin preview/draftbit
+git branch --set-upstream-to=origin/preview/draftbit preview/draftbit
 ```
 
 Then pull/refresh in Draftbit. Anything Draftbit already committed to the old
