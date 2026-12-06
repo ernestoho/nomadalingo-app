@@ -10,11 +10,35 @@ moving.
 | Claim | Project | State |
 | --- | --- | --- |
 | Ticket capture and refund | `ccbxqpsxfgqqrwpkofba` | **Proven.** Capture `2NN09800K88607458`, refund `0T244694GE043920A`, webhook `PAYMENT.CAPTURE.REFUNDED` processed, checkout `a989f26d-…` reached `refunded`. |
-| Annual pass purchase | `ccbxqpsxfgqqrwpkofba` | **Unproven.** No capture, no membership with an order id, newest webhook predates the v11 deploy. |
-| Annual pass + automatic refund | `kaomvtrzmdzpbqjevaqq` (staging) | **Unverified.** Reported capture `3SC31951FG9922236` and refund `69R79426YD1746326`; that project is outside the agent's Supabase connection, which is scoped to a different organisation and answers `You do not have permission`. |
+| Annual pass purchase | `ccbxqpsxfgqqrwpkofba` | **Unproven.** No capture, no membership with an order id, newest webhook predates the v11 deploy. The staging run below does not transfer: it is a different project. |
+| Annual pass purchase | `kaomvtrzmdzpbqjevaqq` (staging) | **Proven.** Capture `3SC31951FG9922236`, order `0UE91297LX698822S`, membership `2d1eb6d0-…` reached `EXPIRED`, one 30000-minor 12-month period created and later reversed. |
+| Annual pass + automatic reversal | `kaomvtrzmdzpbqjevaqq` (staging) | **Proven for the reversal, with a caveat.** `PAYMENT.CAPTURE.REFUNDED` `69R79426YD1746326` received 17:17:47.841, processed 17:17:50.947, membership `EXPIRED` ~3 s later. The refund was issued at PayPal, so no `payment_refunds` row exists — the app's refund path is proven only as “notices an external refund and reverses the period”. |
 
 Nothing in this file is a success claim. It is the procedure that turns one into
 one.
+
+## 0. What running §1 actually returned on 2026-12-06
+
+All three queries were run read-only against `kaomvtrzmdzpbqjevaqq`:
+
+- membership `2d1eb6d0-b3b3-4d4b-aaf4-2306d347c0f7`, `EXPIRED`, capture
+  `3SC31951FG9922236`, **`paypal_subscription_id` null** — the annual pass is a
+  one-time Orders v2 capture, as chosen;
+- period created 2026-12-06 17:14:48 → 2027-12-06 17:14:48, 30000 minor USD,
+  `reversed_at` 17:17:50.357, so zero live periods remain for that membership;
+- `PAYMENT.CAPTURE.COMPLETED` received 17:15:06.821 / processed 17:15:12.376;
+  `PAYMENT.CAPTURE.REFUNDED` received 17:17:47.841 / processed 17:17:50.947;
+- 16 webhook rows in total, **0 retries**;
+- a second, still-`ACTIVE` pass exists (`a242ba91-…`, capture `58A793381D2785638`,
+  period to 2027-12-06 17:57:30), so the pass can be held as well as reversed.
+
+The caveat in the table is real: the two `payment_refunds` rows in staging are
+ticket refunds (1000 minor total). The pass refund produced no row because it was
+issued from the PayPal dashboard, not by `request_ticket_refund`/refund API. A
+refund started **inside** the app still has no proof, and checking out the
+`payment_refunds` → `club_paid_periods.reversed_at` path with an app-initiated
+refund is the remaining gap.
+
 
 ## 1. Verifying the staging capture
 
@@ -76,6 +100,11 @@ a country restriction.
 
 So the experiment has to control for it:
 
+0. Record the two merchant-side inputs first, because they decide what a clean
+   profile will show: the sandbox business account's **country** (PayPal only
+   serves guest card entry to merchants in supported countries) and its
+   **guest payments** setting. Both are dashboard reads, both belong in this file
+   before the experiment runs.
 1. Use a fresh browser profile, or a private window with no PayPal cookies, and
    do not sign in at any point.
 2. Start the order through the deployed function (`action: 'create'`) so it

@@ -1652,15 +1652,40 @@ a DO billing address and record whether the page shows card fields at all.
 Until that observation exists, “PayPal can do this for DO” is an assumption, and
 the production rollout stays on hold as the owner already decided.
 
-### Staging reported green — 2026-12-06
+### Staging verified — 2026-12-06
 
-The owner reports that the full suite passes on the staging project
-`kaomvtrzmdzpbqjevaqq`, including the annual pass purchase and its automatic
-refund, with only Dominican card payment still open. That project sits in a
-different organisation from the agent's Supabase connection, so the capture and
-refund ids still have to be confirmed there — the read-only queries are in
-`docs/payment-evidence.md` — before this record treats them as proven. The
-promotion path from staging is planned in `docs/environments.md`.
+The owner reported the suite green on `kaomvtrzmdzpbqjevaqq`; the read-only
+queries in `docs/payment-evidence.md` were then run against that project. What
+is proven now, with ids:
+
+- **The annual pass is a one-time capture, not a subscription.** Capture
+  `3SC31951FG9922236` on order `0UE91297LX698822S`, membership
+  `2d1eb6d0-b3b3-4d4b-aaf4-2306d347c0f7` → `EXPIRED`, `paypal_subscription_id`
+  null. That is the Orders v2 shape the owner chose.
+- **Funding:** period created 2026-12-06 17:14:48, 30000 USD minor, 12 months,
+  ending 2027-12-06 17:14:48, then `reversed_at` 17:17:50.357.
+- **The webhook chain ran.** `PAYMENT.CAPTURE.COMPLETED` received 17:15:06.821,
+  processed 17:15:12.376. `PAYMENT.CAPTURE.REFUNDED` (`69R79426YD1746326`)
+  received 17:17:47.841, processed 17:17:50.947 — the membership went `EXPIRED`
+  about three seconds later. 16 webhook rows, **0 retries**.
+- **The refund was issued at PayPal, not in the app**, so there is no
+  `payment_refunds` row for `69R79426YD1746326`; the app's job was to notice it
+  and reverse the period, which it did. The two `payment_refunds` rows that do
+  exist are ticket refunds (state `completed`, 1000 minor in total), and the four
+  checkouts break down as 1 confirmed, 2 refunded, 1 cancelled.
+- **A live pass also exists:** membership `a242ba91-7fca-417e-8bc0-f0df948ce127`
+  `ACTIVE`, capture `58A793381D2785638`, funded period ending 2027-12-06
+  17:57:30. `commerce_settings` is `sandbox` with `purchases_enabled = true`, and
+  `club_plans` holds the single approved `club-pass-sandbox` row.
+- **The staging schema is the live schema.** Fingerprinted object by object
+  against both `ccbxqpsxfgqqrwpkofba` and a local replay of the repository: same
+  33 tables, 306 columns, 44 policies, 117 triggers, 197 constraints, 90 indexes,
+  14 enum types and 142 function bodies. Evidence and method in
+  `docs/environments.md` §3.4.
+
+What this does **not** settle: the sandbox test used PayPal's own payer
+experience, so it says nothing about Dominican card eligibility (below), and it
+was driven with sandbox fixtures rather than a real buyer.
 
 ---
 
@@ -1689,6 +1714,10 @@ promotion path from staging is planned in `docs/environments.md`.
 | 2026-12-05 | **The Club Pass cannot be bought without a PayPal account.** Proven live twice over: a subscription's approval page is a login wall with no card or guest option, and the merchant settings page states guest checkout does not apply to subscription buttons. Ticket buyers are only partly covered too — guest card is offered per buyer country (US yes, DO forced to create an account). | Owner decides the product model before Gate 5 metadata is written: (a) one-time annual pass via Orders v2, where the guest card path already works, (b) keep the account-required subscription, (c) ACDC/vault billing, or (d) another provider. Changing pricing or the subscription model is an owner call, not an implementation change. **2026-12-05:** the owner chose the one-time annual pass via Orders v2, where the guest card path already works; built, applied and deployed — see “Annual pass rework”. | RESOLVED |
 | 2026-12-05 | The annual pass is deployed but **unproven against PayPal**: no capture has executed, because a buyer session cannot be obtained. Buyer D's stored token expired without a refresh token, sign-in is Apple/Google or OTP only, the session helper is the `410` stub, and the supplied password returns `invalid_credentials` although the account has a password set and a confirmed address. Separately, the live Pages bundle is the previous client (no `annual_pass` code), so the website's own button cannot start the order, and `club_event_rules` is empty so no exchange allowance can be reserved. | Reset buyer D's password in the dashboard (or paste a session token), then run create → PayPal guest card → return → capture and verify `ACTIVE` plus a 12-month period; seed one approved sandbox rule to prove `allowance_used` and release-on-cancel. A web redeploy is a separate decision because it ships the working tree. | OPEN |
 | 2026-12-06 | **Dominican buyers cannot pay by card through PayPal without an account.** Expanded Checkout (hosted card fields) covers 37 merchant countries and DO is not one; the shipped integration therefore depends on PayPal guest checkout, which in sandbox forced a DO buyer to create an account. | Owner picks a path: (a) add a DO acquirer's hosted checkout (Azul, Cardnet, Tilopay) as the card provider, (b) take payments through a merchant entity in a supported country, or (c) ship PayPal-only and state the account requirement in the UI. (a) and (b) change who takes the money, so neither is started. **2026-12-06:** owner chose the card option inside the standard PayPal checkout. The code already requests it (`landing_page: GUEST_CHECKOUT`, the non-deprecated value that means “card entry page”); whatever remains is PayPal's eligibility decision, so the next step is to confirm the business account's country and guest-payment setting and capture one approval page as a DO buyer. | OPEN |
+| 2026-12-06 | Live and staging have **identical schemas** (measured object by object) but **different migration histories**: live holds 22 CLI versions and no `notification_dispatch` row although every object it creates is present; staging holds 23; the repository holds 23 hand-written versions that were never applied anywhere. `db push` therefore sees every file as unapplied against both projects and would try to re-apply all 23. | Approve repairing `supabase_migrations` on staging and on live to the repository's 23 versions — bookkeeping rows only, no DDL, fingerprint taken before and after. Runbook and evidence in `docs/environments.md` §3.3–§4.3. | OPEN |
+| 2026-12-06 | The sandbox payer cannot answer the Dominican card question, and two inputs that would are still unrecorded: the sandbox business account's **country** and its **guest-payment setting**. Guest card entry is granted per buyer country and per merchant configuration, and a browser with a signed-in PayPal session reports "card unavailable" identically to a genuinely ineligible buyer. | Read both from the PayPal sandbox dashboard, then open one approval URL in a clean browser profile with a Dominican billing address and capture whether card fields render. Only that observation justifies a provider decision. | OPEN |
+| 2026-12-06 | Production still carries the sandbox commerce history from the single-project phase: `commerce_settings` is the one sandbox singleton, `club_plans` holds `club-pass-sandbox`, and there are 8 sandbox checkouts (2 `review_required`), 2 cancelled sandbox memberships, 1 paid period, 1 completed refund, 19 sandbox webhooks, 4 fixture members, 1 fixture event — plus a **sandbox $5 `payment_event_terms` row on the real event** `c450b6b8-b0c6-498f-ae9a-b08bbf63c458`. | Before live payments: flip the `commerce_settings` singleton to `environment = 'live'`, insert the live plan row, replace the real event's terms row with a live one, and decide separately whether the sandbox residue stays as history or is removed (destructive, needs its own approval). Sequence in `docs/environments.md` §4.4. | OPEN |
+
 | 2026-12-02 | Commercial inputs for the paid scope are missing: no ticket prices, no included-session dates, no approved refund/cancellation policy, no approved partner offer. | Owner supplies prices, included session dates and final policy; approves each partner's written offer before publication. Staff can enter them at `/staff/commerce`. | OPEN |
 | 2026-12-02 | Prototype QA fixtures and demo2's temporary owner access remain in production; the test also changed one original attendance timestamp/checker. | Approve narrowly scoped removal of 3 opt-ins, 2 added attendance rows and the demo2 owner role, plus restoration of the original attendance metadata documented above. Then verify counts, metrics and the staff guard. | OPEN |
 | 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` was `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging were down for all live users. | Resolved by the owner from the dashboard. Verified: `ACTIVE_HEALTHY`, auth `200`, 8 profiles / 3 events / 1 RSVP intact. Standing risk: free-plan inactivity pause recurs without a Pro plan or scheduled activity. | RESOLVED |

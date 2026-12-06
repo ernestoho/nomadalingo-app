@@ -1,8 +1,8 @@
-# Environments and promotion — plan, 2026-12-06
+# Environments and promotion — 2026-12-06
 
-**Status: PLAN.** Nothing in this document has been executed. No schema, Edge
-Function, secret or project setting has changed. It exists so the move from
-staging to `nomadalingo` is reviewable instead of improvised.
+**Status: MEASURED, not executed.** Live and staging have been compared
+read-only; nothing has been written to either database. The promotion below
+waits on the two decisions in §6.
 
 ## 1. Topology
 
@@ -62,90 +62,199 @@ dedicated staging project already is the long-lived sandbox, and preview
 branches would add cost and another set of secrets that rotate for every PR.
 Do not enable it without a separate decision.
 
-**Blocker:** the agent's Supabase connection is scoped to a different
+**Access.** The agent's Supabase MCP connection is scoped to the Vercel
 organisation and answers `You do not have permission` for
-`kaomvtrzmdzpbqjevaqq`. Either the owner runs the three commands above, or
-access is granted. The rest of this plan needs only two read-only outputs, which
-the owner can paste.
+`kaomvtrzmdzpbqjevaqq`. Staging was read through the owner's signed-in dashboard
+session, which is fine for `select` and is how §3's numbers were obtained.
+Writes to staging — `db push`, `functions deploy`, secret changes — are run by
+the owner, or by the agent only with explicit approval.
 
-## 3. Drift reconciliation — before any promotion
+## 3. Drift reconciliation — measured 2026-12-06
 
-A database is not portable until the repository can reproduce it. Staging has
-been edited by hand at least once, so this is not a formality.
+### 3.1 Result: live and staging are the same schema
 
-**Measured on 2026-12-06 — the two lists do not share identifiers.** The live
-project's `supabase_migrations.schema_migrations` holds 22 rows with
-CLI-generated versions (`20261024004125 init_schema`,
-`20261205204316 club_annual_pass`). The repository holds 23 files with
-hand-written versions (`20261023000000_init.sql`,
-`20261205000000_club_annual_pass.sql`). Consequently:
+A fingerprint over `public` + `commerce_private`, hashing the text of every
+object of each class, run against both projects with the identical SQL:
 
-- a naive “diff the lists” reconciliation reports 100% mismatch;
-- `npx supabase db push` compares by version string, so against the live project
-  it would attempt to apply all 23 files again;
-- the counts differ by one, so at least one file's applied identity is not
-  obvious from names alone and has to be established file by file.
+| Class | Live | Staging |
+| --- | --- | --- |
+| Tables | 33 · `18e45406…` | 33 · `18e45406…` |
+| Columns | 306 · `b5043c45…` | 306 · `b5043c45…` |
+| Policies | 44 · `479cd2b5…` | 44 · `479cd2b5…` |
+| Triggers | 117 · `c6ddccd3…` | 117 · `c6ddccd3…` |
+| Constraints | 197 · `3a5ea611…` | 197 · `3a5ea611…` |
+| Indexes | 90 · `612805aa…` | 90 · `612805aa…` |
+| Views | 1 · `20a05ce8…` | 1 · `20a05ce8…` |
+| Sequences | 2 · `193031cd…` | 2 · `193031cd…` |
+| Enum types | 14 · `bd81d03e…` | 14 · `bd81d03e…` |
+| Function signatures | 142 | 142, same set |
+| Function bodies, normalised | `6e2346dd…` | `6e2346dd…` |
+| Grants, RLS flags, `security definer`, `search_path` | `a2a47a74…` / `582e30dc…` | identical |
+| Extensions | `supabase_vault 0.3.1` | `supabase_vault 0.3.2` |
 
-1. **Applied versions in staging.**
-   ```sql
-   select version, name from supabase_migrations.schema_migrations order by version;
-   ```
-2. **Build the mapping.** For each repository file, name the applied version it
-   corresponds to, proven by the objects it creates — not by the name. Any
-   applied version with no file is drift made in the dashboard; any file with no
-   applied version is either unapplied or a duplicate.
-3. **Schema diff, not just versions.** From a machine that is linked to staging:
-   ```sh
-   npx supabase db diff --linked --schema public,commerce_private -f drift.sql
-   ```
-   Anything it reports is a change made in the dashboard that no commit
-   describes.
-4. **Prove the repo reproduces staging.** `bash scripts/db-local.sh`, then
-   compare a schema-only dump of the local database against a schema-only dump
-   of staging (`pg_dump --schema-only`), ignoring the roles and extensions
-   Supabase manages.
+The extension version is platform-managed, is not in the repository, and is the
+only difference left in the whole comparison.
 
-**Gate: zero unexplained differences.** Until then the honest statement is “the
-repository builds *a* schema, not staging's schema”.
+**The 15 raw function-body differences are formatting.** Raw `prosrc` differs in
+15 of 142 functions; after stripping comments, collapsing whitespace and spacing
+around punctuation, both projects hash to `6e2346dd…`. The three shapes seen:
 
-**Resolving the identifier mismatch.** Once §3 proves schema equality, rename
-the repository files to the applied versions — `20261205000000_club_annual_pass.sql`
-becomes `20261205204316_club_annual_pass.sql`, and the rollback file follows.
-That makes the CLI agree with the database permanently, and it is preferable to
-inserting baseline rows into `schema_migrations`, which would leave the
-repository lying about what runs where. Renaming must happen in one commit that
-touches no SQL.
+- `public.has_blocked_terms` — two comments, `-- English` and `-- Spanish`;
+- `public.set_event_venue` — blank lines and a differently wrapped `update`;
+- `public.delete_event` — a line break before the comma in
+  `'… members are told.' , reservations`.
+
+No behavioural difference, and none in the other twelve (`announce_to_event`,
+`begin_club_pass`, `claim_club_perk`, `claim_venue_perk`,
+`create_event_occurrence`, `finish_notification`, `fund_club_pass`,
+`guard_commerce_row`, `promote_waitlist`, `request_ticket_refund`,
+`reserve_club_exchange`, `staff_outbox`).
+
+**Gate 1 — schema: PASS.** The repository builds the schema live already has.
+Promotion is not a schema replay.
+
+### 3.2 What actually differs: the migration history
+
+| | Live | Staging | Repository |
+| --- | --- | --- | --- |
+| Rows in `supabase_migrations.schema_migrations` | 22 | 23 | 23 files |
+| Version shape | `20261024004125` | `20261205224639` | `20261023000000` |
+| Names | equal except `init` vs `init_schema` | equal to file stems | — |
+| Applied at | 2026-10-24 … 2026-12-05 20:43 | 2026-12-05 22:46–23:04 | never |
+
+- **The names line up one-to-one.** Staging's 23 rows carry exactly the 23 file
+  stems in the same order, so the mapping is file *n* ↔ staging version *n*.
+- **`notification_dispatch` is unrecorded on live, not missing.** Live has no row
+  for it, yet every object it creates is present and semantically identical: the
+  five functions (`claim_notifications`, `finish_notification`,
+  `notification_dispatch_rows`, `notification_max_attempts`,
+  `preview_notifications`) and, since all 90 indexes match,
+  `notification_outbox_due_idx`. The row was lost or never written; the work was
+  done.
+- **The repository's versions were never applied anywhere.** All 23 files carry
+  hand-written timestamps, so `supabase db push` compares 23 unknown versions
+  against live's 22 different ones and would attempt to re-apply everything.
+
+### 3.3 Resolving the identifiers: repair the databases, not the files
+
+**The repository keeps its versions. Both databases' histories are repaired to
+match them**, with `supabase migration repair --status reverted|applied
+<version>`, or the equivalent two `delete`/`insert` statements.
+
+The direction matters. The alternative — renaming the 23 files to staging's
+timestamps — was considered and rejected:
+
+- staging's versions are the stamps of one replay on 2026-12-05 22:46–23:04, not
+  a designed sequence. Baking an accident into 31 filenames is permanent;
+  repairing a row set is one operation with a before/after fingerprint.
+- renaming does not avoid touching live anyway: live's 22 rows carry *different*
+  CLI versions again, so its history has to be rewritten whichever direction is
+  chosen.
+- a fresh `db push` to a future project would then record that all 23 migrations
+  were created on the same afternoon.
+
+`scripts/db-local.sh` globs `supabase/migrations/*.sql` in name order and applies
+`supabase/rollback/*.down.sql` in reverse. It never reads
+`supabase_migrations`, so it is unaffected either way.
+
+After the repair: staging and live hold the same 23 versions as the files, and
+`db push` becomes a no-op instead of a re-application of everything.
+
+### 3.4 Reproducibility: the local replay is byte-equal to both
+
+`bash scripts/db-local.sh` replays every migration on a throwaway Postgres 17,
+runs the six verifiers (`verify-meetups`, `verify-venues`, `verify-commerce`,
+`verify-sandbox-isolation`, `verify-isolation-lock-order`,
+`verify-commerce-deletion`) and three two-session races. It exits `0` and touches
+no hosted project.
+
+Fingerprinting that local database the same way gives the **same hashes as
+staging and live**:
+
+| Class | Repo replay | Staging | Live |
+| --- | --- | --- | --- |
+| Tables | 33 · `18e45406…` | same | same |
+| Columns | 306 · `b5043c45…` | same | same |
+| Policies | 44 · `479cd2b5…` | same | same |
+| Triggers | 117 · `c6ddccd3…` | same | same |
+| Constraints | 197 · `3a5ea611…` | same | same |
+| Indexes | 90 · `612805aa…` | same | same |
+| Views | 1 · `20a05ce8…` | same | same |
+| Sequences | 2 · `193031cd…` | same | same |
+| Enum types | 14 · `bd81d03e…` | same | same |
+| Functions (normalised) | 142 · `6e2346dd…` | same | same |
+
+The local database reports 178 functions in `public` only because the platform
+shim installs `pgcrypto` into `public` while Supabase installs it into
+`extensions`; excluding extension-owned functions leaves exactly the same 142.
+
+**Gate 1 — schema: PASS, with evidence.** Repository, staging and live are the
+same database.
 
 ## 4. Promotion runbook (staging → live)
 
-1. **Freeze.** No new migrations on staging; record the exact staging commit and
-   the version list from §3.1. This is the promotion's input.
-2. **Reconcile** until §3 passes.
-3. **Apply the missing versions to live, in order.** They are additive;
-   `supabase/rollback/` covers 8 of the 23. Say the rest out loud: the 15
-   earliest have no rollback file, so a bad promotion there is forward-fixed,
-   not reverted. That is exactly why steps 1–2 exist. Use `supabase db push`
-   only after §3's rename has landed; before that the CLI sees every file as
-   unapplied.
+Nothing here is executed yet.
+
+1. **Freeze.** No new migrations on staging. Record the commit and the 23-version
+   list from §3.2. That list is the promotion's input.
+2. **Repair staging's history** to the repository's 23 versions — 23 `delete`s and
+   23 `insert`s in `supabase_migrations.schema_migrations`, no DDL. Staging is not
+   production, so this needs no approval, and it is reversible by re-inserting the
+   measured list in §3.2.
+3. **Repair live's history.** The same operation, plus `notification_dispatch`,
+   whose objects are already present and identical (§3.2). Bookkeeping only: the
+   fingerprint in §3.4 must produce the same numbers before and after, and it is
+   re-run to prove it.
+   Only insert a version whose objects are verifiably present; §3.2 is that
+   evidence for all 23.
+   **This writes to the production project and needs explicit approval (§6.1).**
 4. **Config rows, explicitly, environment-scoped.** `club_plans` (live rows only,
    `approved_at` set only after the owner approves the price), `commerce_settings`,
    `payment_event_terms` for real events, `club_event_rules` for real events.
    Never `insert into … select … from staging`: that is how sandbox rows would
    arrive. Each insert is written out and reviewed.
-   Measured on 2026-12-06, the live project holds **no live configuration yet**:
-   `club_plans` has one row (`club-pass-sandbox`, `environment = 'sandbox'`), and
-   `commerce_settings` is the sandbox singleton with `purchases_enabled = false`.
-   So this step creates rows rather than reconciling them — which makes it
-   reviewable, and also means the live plan row is the one that sets the live
-   price.
+
+   Measured 2026-12-06, live holds **no live configuration** — but it does hold
+   the sandbox history from the single-project phase, which turns this step from
+   “insert” into “switch”:
+
+   | Table | Live today |
+   | --- | --- |
+   | `commerce_settings` | one row; `singleton` is the primary key, `environment = 'sandbox'`, `purchases_enabled = false` |
+   | `club_plans` | one row: `club-pass-sandbox`, 30000 minor, 12 months, approved, `environment = 'sandbox'` |
+   | `payment_event_terms` | one sandbox row, 500 minor, on the **real** event `c450b6b8-b0c6-498f-ae9a-b08bbf63c458` |
+   | `payment_checkouts` | 8 sandbox: 2 confirmed, 2 expired, 2 `review_required`, 1 refunded, 1 cancelled |
+   | `club_memberships` | 2 sandbox, both `CANCELLED`, no capture id |
+   | `club_paid_periods` | 1 |
+   | `payment_refunds` | 1 completed (the proven ticket refund) |
+   | `paypal_webhook_events` | 19 sandbox |
+   | `commerce_private.fixture_members` / `fixture_events` | 4 / 1 |
+
+   `commerce_settings` is a singleton keyed on `singleton`, so live cannot hold a
+   live row and a sandbox row at once: going live is an **UPDATE** of that one row
+   to `environment = 'live'`, which is the switch `guard_commerce_environment`
+   reads. Everything else follows: insert the live plan row, insert live
+   `payment_event_terms` for each real event — the sandbox $5 row on
+   `c450b6b8-…` is not a live price — and live `club_event_rules`.
+
+   What happens to the sandbox residue above — keep it as history or delete it —
+   is a separate destructive decision and is **not** part of this runbook.
 5. **Functions.** Deploy the same commit to live, then set live secrets (names
    only, values never in the repo). `PAYMENTS_ENABLED` stays `false`.
-6. **Verify.** `npx tsc --noEmit`, `bash scripts/db-local.sh` (and
-   `--rollback`), `check-membership`, `check-provider-events`, `notify:check`,
-   plus read-only queries against live confirming no sandbox rows exist.
-7. **Open the gate.** `PAYMENTS_ENABLED=true` and `PAYPAL_LIVE_APPROVED=true`
-   only after the first live capture is verified end to end — capture id,
-   webhook row, state change.
+6. **Verify.** `npx tsc --noEmit`, `bash scripts/db-local.sh` and `--rollback`,
+   `check-membership`, `check-provider-events`, `notify:check`; then re-run §3.4's
+   fingerprint against live and expect **no change** to any row except
+   `schema_migrations`, and confirm read-only that live holds no sandbox rows.
+7. **Open the gate.** `PAYMENTS_ENABLED=true` and `PAYPAL_LIVE_APPROVED=true` only
+   after the first live capture is verified end to end — capture id, webhook row,
+   state change.
+
+**Rollback honesty.** `supabase/rollback/` covers 8 of the 23 migrations. A
+mistake in step 4 is undone by deleting the rows that step inserted, since they
+are the only ones it creates. A mistake in steps 2–3 is undone by restoring the
+rows measured in §3.2; neither changes any schema. There is no point in the
+runbook where the live database's structure is rewritten, so nothing here needs a
+`drop`.
 
 ## 5. What never travels
 
@@ -159,21 +268,27 @@ touches no SQL.
 `commerce_private.fixture_events`, `commerce_private.fixture_members`; storage
 objects.
 
-What does travel: schema, functions, grants, policies, triggers, and the
-explicit config insert list in §4.4.
+What does travel: the migration history row list in §4.2–§4.3 and the explicit
+config writes in §4.4. The schema does not need to travel — it is already there.
+
+Live is not empty of sandbox rows today; §4.4 lists exactly what is there. Nothing
+in this runbook adds to that set, and the `guard_commerce_row` triggers keep
+sandbox and live rows from being confused while it remains.
 
 ## 6. Decisions this plan needs
 
-1. **Access** — owner runs §2's three commands and pastes §3.1's output, or
-   grants the agent access to the project.
-2. **Live data** — the plan assumes *keep live data, add schema*: real members,
-   events and history are untouched. A wipe-and-restore from staging is a
-   destructive production operation and needs its own explicit approval, not
-   this plan.
-3. **Existing live config** — answered 2026-12-06: there is none. `club_plans`
-   holds only `club-pass-sandbox` (`environment = 'sandbox'`) and
-   `commerce_settings` is the sandbox singleton with `purchases_enabled = false`.
-   Promotion creates live rows; it does not reconcile them.
+1. **Approval to repair live's migration history (step 3).** It writes rows into
+   the production project. It changes no schema, and the fingerprint is re-run
+   before and after to prove it. Until approved, the alternative is to leave
+   live's rows alone and accept that `db push` cannot be used against live.
+2. **Live price for the annual pass.** Live has no plan row. Creating one sets
+   the live price; `approved_at` is filled only after the owner approves the
+   number, so this is a pricing decision, not an engineering one.
+3. **Optional cosmetic refresh.** Re-applying the 15 formatting-only function
+   bodies against live would make `pg_dump` output byte-identical. Not needed for
+   behaviour; it only removes noise from future diffs.
+
+Answered: live data is **kept** (see rule 1); live config does **not** exist yet.
 
 ## 7. What this plan deliberately leaves alone
 
