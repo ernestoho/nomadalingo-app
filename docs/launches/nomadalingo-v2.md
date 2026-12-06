@@ -1625,6 +1625,33 @@ an owner call under `AGENTS.md` §5. The database shape is already per-checkout
 (`payment_checkouts` holds order, capture and refund ids per row), so a second
 provider is a column and a branch, not a rewrite.
 
+### Owner's choice — 2026-12-06
+
+The owner wants the card option **inside the standard PayPal checkout**, not
+Expanded Checkout. That is already what the code asks for, and this is worth
+recording because it rules the request side out:
+
+- Orders v2 `payment_source.paypal.experience_context.landing_page` accepts
+  `LOGIN`, `GUEST_CHECKOUT`, `NO_PREFERENCE` and a deprecated `BILLING`.
+- The schema describes `GUEST_CHECKOUT` as “redirected to a page to enter
+  credit or debit card and other relevant billing information required to
+  complete the purchase”, and `BILLING` as “DEPRECATED — please use
+  GUEST_CHECKOUT. All implementations of BILLING will be routed to
+  GUEST_CHECKOUT”.
+- Both `paypal-checkout` and `paypal-membership` send `GUEST_CHECKOUT` with
+  `user_action: PAY_NOW`.
+
+So no parameter change can turn the card form on: PayPal decides whether to
+serve it, from the merchant account (country, and whether guest payments are
+allowed on it) and from the buyer's country. With a DO merchant account or a DO
+buyer, the login page is the documented behaviour, not a bug in this repo.
+
+What would settle it, in order: confirm the sandbox business account's country
+and its guest-payment setting, then open one approval URL as a fresh buyer with
+a DO billing address and record whether the page shows card fields at all.
+Until that observation exists, “PayPal can do this for DO” is an assumption, and
+the production rollout stays on hold as the owner already decided.
+
 ---
 
 ## Identifiers and records
@@ -1651,7 +1678,7 @@ provider is a column and a branch, not a rewrite.
 | 2026-12-02 | Payment recovery is unscheduled: `.github/workflows/paypal-reconcile.yml` is written but not pushed, and `PAYPAL_RECONCILE_SECRET` does not exist. A closed browser after approval can leave a capture unrecovered. | Push the workflow, add the secret, and confirm one manual run returns 200/207 before enabling purchases. **2026-12-05:** the secret now exists and manual invocations work (`{"reconciled":…,"failed":0}`); only pushing the workflow remains. | OPEN |
 | 2026-12-05 | **The Club Pass cannot be bought without a PayPal account.** Proven live twice over: a subscription's approval page is a login wall with no card or guest option, and the merchant settings page states guest checkout does not apply to subscription buttons. Ticket buyers are only partly covered too — guest card is offered per buyer country (US yes, DO forced to create an account). | Owner decides the product model before Gate 5 metadata is written: (a) one-time annual pass via Orders v2, where the guest card path already works, (b) keep the account-required subscription, (c) ACDC/vault billing, or (d) another provider. Changing pricing or the subscription model is an owner call, not an implementation change. **2026-12-05:** the owner chose the one-time annual pass via Orders v2, where the guest card path already works; built, applied and deployed — see “Annual pass rework”. | RESOLVED |
 | 2026-12-05 | The annual pass is deployed but **unproven against PayPal**: no capture has executed, because a buyer session cannot be obtained. Buyer D's stored token expired without a refresh token, sign-in is Apple/Google or OTP only, the session helper is the `410` stub, and the supplied password returns `invalid_credentials` although the account has a password set and a confirmed address. Separately, the live Pages bundle is the previous client (no `annual_pass` code), so the website's own button cannot start the order, and `club_event_rules` is empty so no exchange allowance can be reserved. | Reset buyer D's password in the dashboard (or paste a session token), then run create → PayPal guest card → return → capture and verify `ACTIVE` plus a 12-month period; seed one approved sandbox rule to prove `allowance_used` and release-on-cancel. A web redeploy is a separate decision because it ships the working tree. | OPEN |
-| 2026-12-06 | **Dominican buyers cannot pay by card through PayPal without an account.** Expanded Checkout (hosted card fields) covers 37 merchant countries and DO is not one; the shipped integration therefore depends on PayPal guest checkout, which in sandbox forced a DO buyer to create an account. | Owner picks a path: (a) add a DO acquirer's hosted checkout (Azul, Cardnet, Tilopay) as the card provider, (b) take payments through a merchant entity in a supported country, or (c) ship PayPal-only and state the account requirement in the UI. (a) and (b) change who takes the money, so neither is started. | OPEN |
+| 2026-12-06 | **Dominican buyers cannot pay by card through PayPal without an account.** Expanded Checkout (hosted card fields) covers 37 merchant countries and DO is not one; the shipped integration therefore depends on PayPal guest checkout, which in sandbox forced a DO buyer to create an account. | Owner picks a path: (a) add a DO acquirer's hosted checkout (Azul, Cardnet, Tilopay) as the card provider, (b) take payments through a merchant entity in a supported country, or (c) ship PayPal-only and state the account requirement in the UI. (a) and (b) change who takes the money, so neither is started. **2026-12-06:** owner chose the card option inside the standard PayPal checkout. The code already requests it (`landing_page: GUEST_CHECKOUT`, the non-deprecated value that means “card entry page”); whatever remains is PayPal's eligibility decision, so the next step is to confirm the business account's country and guest-payment setting and capture one approval page as a DO buyer. | OPEN |
 | 2026-12-02 | Commercial inputs for the paid scope are missing: no ticket prices, no included-session dates, no approved refund/cancellation policy, no approved partner offer. | Owner supplies prices, included session dates and final policy; approves each partner's written offer before publication. Staff can enter them at `/staff/commerce`. | OPEN |
 | 2026-12-02 | Prototype QA fixtures and demo2's temporary owner access remain in production; the test also changed one original attendance timestamp/checker. | Approve narrowly scoped removal of 3 opt-ins, 2 added attendance rows and the demo2 owner role, plus restoration of the original attendance metadata documented above. Then verify counts, metrics and the staff guard. | OPEN |
 | 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` was `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging were down for all live users. | Resolved by the owner from the dashboard. Verified: `ACTIVE_HEALTHY`, auth `200`, 8 profiles / 3 events / 1 RSVP intact. Standing risk: free-plan inactivity pause recurs without a Pro plan or scheduled activity. | RESOLVED |
