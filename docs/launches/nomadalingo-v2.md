@@ -1581,6 +1581,49 @@ there is nothing for a member to cancel at PayPal.
 - **No exchange allowance can be exercised live.** `club_event_rules` is empty,
   and the only sandbox event (`c450b6b8-…`, `language_exchange`, 2027-01-03)
   has no approved rule, so `reserve_club_exchange` refuses every attempt.
+- **A reported capture is not in this project.** On 2026-12-06 a sandbox
+  capture `3SC31951FG9922236` and refund `69R79426YD1746326` were reported as
+  having activated and then expired a pass automatically. Neither id exists in
+  `paypal_webhook_events`, `payment_checkouts` or `club_memberships`, and the
+  newest webhook here is 2026-12-05 19:28:17Z (`BILLING.SUBSCRIPTION.CREATED`,
+  which predates the `paypal-membership` v11 deploy at 20:58:12Z). Until those
+  ids are found in this project, the annual pass stays unproven and this record
+  must not cite them.
+
+---
+
+## Card payments for Dominican buyers — 2026-12-06
+
+The requirement: a buyer in the Dominican Republic must be able to pay by debit
+or credit card **without creating a PayPal account**.
+
+PayPal cannot meet it. This is a documented country limitation, not a
+configuration mistake:
+
+- PayPal Expanded Checkout — hosted card fields, the product that accepts a
+  card with no PayPal account — is available in **37 merchant countries**.
+  The published list is AU, AT, BE, BG, CA, CN, CY, CZ, DK, EE, FI, FR, DE, GR,
+  HK, HU, IE, IT, JP, LV, LI, LT, LU, MT, MX, NL, NO, PL, PT, RO, SG, SK, SI,
+  ES, SE, GB, US. **The Dominican Republic (DO) is not on it.** Source:
+  `developer.paypal.com/expanded/eligibility`, read 2026-12-06.
+- What this repo ships does not attempt card fields. It creates Orders v2
+  orders with `payment_source.paypal` and relies on PayPal's guest card
+  checkout, which is granted per buyer country and eligibility. In this
+  project's own sandbox a DO buyer was forced to create an account — the same
+  behaviour already recorded in the 2026-12-05 blocker row.
+
+The options, none of which is an implementation detail:
+
+| Option | What it commits us to | State |
+| --- | --- | --- |
+| (a) A Dominican acquirer's hosted checkout (Azul, Cardnet, Tilopay) beside PayPal | A merchant account in DO; a second provider adapter (hosted page, signed webhook, refunds, 3DS); a `provider` column on `payment_checkouts` instead of PayPal-only columns. Only path that satisfies the requirement as written. | Not started — needs the owner's commercial decision |
+| (b) A merchant entity in a supported country | Business, tax and merchant-of-record change; the app is unchanged. | Owner decision, outside engineering scope |
+| (c) PayPal only, and say so | No code change; the UI must state that DO buyers need a PayPal account. Requirement not met. | Available today |
+
+No code was written for (a) or (b): both change who takes the money, which is
+an owner call under `AGENTS.md` §5. The database shape is already per-checkout
+(`payment_checkouts` holds order, capture and refund ids per row), so a second
+provider is a column and a branch, not a rewrite.
 
 ---
 
@@ -1608,6 +1651,7 @@ there is nothing for a member to cancel at PayPal.
 | 2026-12-02 | Payment recovery is unscheduled: `.github/workflows/paypal-reconcile.yml` is written but not pushed, and `PAYPAL_RECONCILE_SECRET` does not exist. A closed browser after approval can leave a capture unrecovered. | Push the workflow, add the secret, and confirm one manual run returns 200/207 before enabling purchases. **2026-12-05:** the secret now exists and manual invocations work (`{"reconciled":…,"failed":0}`); only pushing the workflow remains. | OPEN |
 | 2026-12-05 | **The Club Pass cannot be bought without a PayPal account.** Proven live twice over: a subscription's approval page is a login wall with no card or guest option, and the merchant settings page states guest checkout does not apply to subscription buttons. Ticket buyers are only partly covered too — guest card is offered per buyer country (US yes, DO forced to create an account). | Owner decides the product model before Gate 5 metadata is written: (a) one-time annual pass via Orders v2, where the guest card path already works, (b) keep the account-required subscription, (c) ACDC/vault billing, or (d) another provider. Changing pricing or the subscription model is an owner call, not an implementation change. **2026-12-05:** the owner chose the one-time annual pass via Orders v2, where the guest card path already works; built, applied and deployed — see “Annual pass rework”. | RESOLVED |
 | 2026-12-05 | The annual pass is deployed but **unproven against PayPal**: no capture has executed, because a buyer session cannot be obtained. Buyer D's stored token expired without a refresh token, sign-in is Apple/Google or OTP only, the session helper is the `410` stub, and the supplied password returns `invalid_credentials` although the account has a password set and a confirmed address. Separately, the live Pages bundle is the previous client (no `annual_pass` code), so the website's own button cannot start the order, and `club_event_rules` is empty so no exchange allowance can be reserved. | Reset buyer D's password in the dashboard (or paste a session token), then run create → PayPal guest card → return → capture and verify `ACTIVE` plus a 12-month period; seed one approved sandbox rule to prove `allowance_used` and release-on-cancel. A web redeploy is a separate decision because it ships the working tree. | OPEN |
+| 2026-12-06 | **Dominican buyers cannot pay by card through PayPal without an account.** Expanded Checkout (hosted card fields) covers 37 merchant countries and DO is not one; the shipped integration therefore depends on PayPal guest checkout, which in sandbox forced a DO buyer to create an account. | Owner picks a path: (a) add a DO acquirer's hosted checkout (Azul, Cardnet, Tilopay) as the card provider, (b) take payments through a merchant entity in a supported country, or (c) ship PayPal-only and state the account requirement in the UI. (a) and (b) change who takes the money, so neither is started. | OPEN |
 | 2026-12-02 | Commercial inputs for the paid scope are missing: no ticket prices, no included-session dates, no approved refund/cancellation policy, no approved partner offer. | Owner supplies prices, included session dates and final policy; approves each partner's written offer before publication. Staff can enter them at `/staff/commerce`. | OPEN |
 | 2026-12-02 | Prototype QA fixtures and demo2's temporary owner access remain in production; the test also changed one original attendance timestamp/checker. | Approve narrowly scoped removal of 3 opt-ins, 2 added attendance rows and the demo2 owner role, plus restoration of the original attendance metadata documented above. Then verify counts, metrics and the staff guard. | OPEN |
 | 2026-11-18 | Supabase project `ccbxqpsxfgqqrwpkofba` was `INACTIVE`; restore refused by the free-plan limit ("ernestoho (2 project limit)"). Auth, RSVP and messaging were down for all live users. | Resolved by the owner from the dashboard. Verified: `ACTIVE_HEALTHY`, auth `200`, 8 profiles / 3 events / 1 RSVP intact. Standing risk: free-plan inactivity pause recurs without a Pro plan or scheduled activity. | RESOLVED |
