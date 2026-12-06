@@ -178,6 +178,111 @@ dashboard lists — that paid with PayPal. So:
   email are not evidence.
 
 
+### 2.2 The live merchant is Dominican too — measured 2026-12-06
+
+The sandbox finding would mean little if production sat on a different account.
+It does not. Read from the owner's **live** PayPal business settings, after
+signing in to `developer.paypal.com` (read-only; no value was changed):
+
+| Read | Value |
+| --- | --- |
+| Account type | individual business account, owner's name, live mode |
+| Withdrawal rails | two savings accounts at **Banco de Reservas de la República Dominicana** |
+| Cards on file | one prepaid card, **expired** |
+| Balances | USD 0.00 (plus zero balances in CAD, EUR, JPY, MXN, RUB) |
+| Live REST app | **`nomadalingo` exists**, created 2026-12-03 |
+| Live webhooks on that app | none at first read; **created later the same day** — id `5TU43368P0024061G` (§2.3) |
+| Website-payment settings | the legacy pages (`Mis pagos automáticos`, botones, IPN, cifrado) — **no card or guest-checkout toggle exists there** |
+
+Two consequences, and they are not the same kind of finding:
+
+1. **The card answer holds for production.** The live merchant is a Dominican
+   entity, and `developer.paypal.com/expanded/eligibility` lists 37 card-capable
+   merchant countries with DO absent. A DO merchant does not get hosted card
+   fields, and the clean-profile observation in §2 produced no card option. That
+   is a settled "no", not an untested maybe.
+2. **The live app had no webhook.** Without one, a live capture arrives only
+   through the reconcile worker — no `paypal_webhook_events` row, no signature
+   verification, no out-of-band refund/reversal notice. This was a go-live
+   prerequisite missing from the runbook. **Fixed 2026-12-06:** the live webhook
+   now exists (§2.3); what remains is storing its id as `PAYPAL_WEBHOOK_ID`,
+   which is an owner action on the live project's secrets (§5 hard stop).
+
+The expired prepaid card is worth a separate look before the first live payout:
+an account whose only card is expired can still receive payments, but PayPal may
+demand a valid instrument during a limitation review, and the owner would be
+unable to act at the moment it matters.
+
+### 2.3 Webhook subscription — what each app listens to
+
+Read from `Apps & Credentials` on 2026-12-06.
+
+**Sandbox app `NomadaLingo Staging`** — one webhook, id `2WK42264R7150071H`,
+pointing at `https://kaomvtrzmdzpbqjevaqq.supabase.co/functions/v1/paypal-webhook`,
+subscribed to **24 event types**: eight `BILLING.SUBSCRIPTION.*` (activated,
+cancelled, created, expired, payment failed, re-activated, suspended, updated),
+five `CHECKOUT.ORDER.*` (approved, completed, declined, saved, voided), six
+`PAYMENT.CAPTURE.*` (completed, declined, denied, pending, refunded, reversed)
+and five `PAYMENT.SALE.*` (completed, denied, pending, refunded, reversed).
+
+That is complete for what the code routes: `_shared/provider-events.ts`
+matches `CHECKOUT.ORDER.`, `PAYMENT.CAPTURE.`, `PAYMENT.ORDER.`,
+`BILLING.SUBSCRIPTION.` and `PAYMENT.SALE.`, and the subscription covers every
+member of four of those five prefixes. `CUSTOMER.DISPUTE.*` is deliberately
+**not** subscribed — disputes are handled as the reversal they produce
+(`PAYMENT.CAPTURE.REVERSED`), which is subscribed, so nothing silent is left
+behind.
+
+Eight event types have actually been delivered in this project: the four
+`BILLING.SUBSCRIPTION.*` above except re-activated/suspended/updated/expired,
+`CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.PENDING`,
+`PAYMENT.CAPTURE.REFUNDED` and `PAYMENT.SALE.COMPLETED`. The rest are subscribed
+and untriggered. **No coverage gap on the sandbox side.**
+
+**Live app `nomadalingo`** — had none at the 2026-12-06 read; one was created
+the same day in the same session: id `5TU43368P0024061G`, URL
+`https://ccbxqpsxfgqqrwpkofba.supabase.co/functions/v1/paypal-webhook`, and the
+**same 24 event types** as sandbox. Verified after saving: the row lists all 24
+(all eight `BILLING.SUBSCRIPTION.*`, all five `CHECKOUT.ORDER.*`, all six
+`PAYMENT.CAPTURE.*`, all five `PAYMENT.SALE.*`), and the app's feature toggles
+were byte-identical before and after the save, so nothing else on the app
+changed. A POST to the URL with an empty body returns **503**, the same response
+as the staging endpoint — the function is deployed and rejects an unverified
+payload, which is the correct posture while `PAYPAL_WEBHOOK_ID` is unset.
+
+The webhook id is not a secret (it identifies the subscription; the sandbox id
+`2WK42264R7150071H` is recorded the same way above), but the client secret is,
+and it stays in Edge Function secrets only.
+
+### 2.4 The two `review_required` checkouts, explained
+
+An earlier note guessed these came from the sandbox's `Payment Review` toggle
+sitting on. The record says something narrower, and it matters because one is a
+test artefact and the other is a missing staff tool.
+
+Both rows are in `ccbxqpsxfgqqrwpkofba`, both 500 minor, both on event
+`c450b6b8-…`:
+
+| Checkout | Order / capture | What the events say |
+| --- | --- | --- |
+| `61b0c05f-…` | `58803056WX4570038` / `6JV06687DG452870U` | `PAYMENT.CAPTURE.PENDING` 2026-12-04 03:45:07 → `PAYMENT.CAPTURE.REFUNDED` 2026-12-05 01:24:58 |
+| `3598dd13-…` | `5AG01133TU342620W` / `4CH42624W6889405F` | `PAYMENT.CAPTURE.PENDING` 2026-12-04 04:02:27 → `PAYMENT.CAPTURE.REFUNDED` 2026-12-05 01:29:26 |
+
+So the sequence is: the capture started `PENDING` (that is the sandbox's
+`Payment Review` at work — it is why the money did not settle), it later
+completed and was refunded at PayPal in the dashboard, and on the next reconcile
+`reconcileOrder` saw a capture in `REFUNDED` and moved the checkout to
+`review_required` — which is exactly the branch in `_shared/commerce.ts` that
+says a seat that may have been paid is never auto-released. Both rows were
+`updated_at` 2026-12-05 02:17, the reconcile run that saw the refunds.
+
+Nothing is stuck: the state is terminal by design. What is missing is the other
+half — **no staff surface exists to resolve a `review_required` checkout**, so
+these two rows, and any future one, can only be closed by SQL. That is a real
+production gap (a refunded ticket, or a reversed capture, needs a human to
+decide whether the seat frees) and it is on the blocker list, not in this file's
+scope to fix.
+
 ## 3. Never in this file
 
 No client id, no secret, no payer email, no password. Values live in the Edge

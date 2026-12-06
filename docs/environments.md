@@ -326,6 +326,23 @@ the purchase switch is done.
    the table above and no *new* sandbox rows after the switch.
 5. **Functions.** Deploy the same commit to live, then set live secrets (names
    only, values never in the repo). `PAYMENTS_ENABLED` stays `false`.
+
+   Measured 2026-12-06: the commerce functions are **already deployed** to
+   `ccbxqpsxfgqqrwpkofba` (`paypal-checkout`, `paypal-membership`,
+   `paypal-webhook` v12, `paypal-reconcile`, all `ACTIVE`), from the
+   single-project era. The live REST app `nomadalingo` (created 2026-12-03) had
+   **no live webhook** — live captures would have arrived only through the
+   reconcile worker with no signature-verified `paypal_webhook_events` row — and
+   one was created the same day: id `5TU43368P0024061G`, URL
+   `https://ccbxqpsxfgqqrwpkofba.supabase.co/functions/v1/paypal-webhook`, the
+   same 24 event types as the sandbox app (`docs/payment-evidence.md` §2.3).
+   Secrets remain an owner action (§5 hard stop): `PAYPAL_CLIENT_ID`,
+   `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_ENV=live`, and
+   `PAYPAL_MERCHANT_ID`, which neither dashboard shows and which is readable
+   from `GET /v1/identity/oauth2/userinfo` once the credentials exist — it must
+   match the `payee.merchant_id` the code verifies at capture. Until those are
+   set the function correctly answers 503 to every webhook POST, live and
+   staging alike (verified 2026-12-06 with an empty body).
 6. **Verify.** `npx tsc --noEmit`, `bash scripts/db-local.sh` and `--rollback`,
    `check-membership`, `check-provider-events`, `notify:check`; then re-run §3.4's
    fingerprint against live and expect **no change**. Because the sandbox residue

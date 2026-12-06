@@ -1652,6 +1652,47 @@ a DO billing address and record whether the page shows card fields at all.
 Until that observation exists, “PayPal can do this for DO” is an assumption, and
 the production rollout stays on hold as the owner already decided.
 
+### Closed — 2026-12-06
+
+All three reads are done and the question is answered **no** for this merchant.
+Evidence in `docs/payment-evidence.md` §2.2–2.4:
+
+- **Sandbox merchant**: country DO, account id `Q687UR8DKMF66`, no guest-payment
+  switch anywhere in the sandbox merchant UI or the developer dashboard.
+- **Clean-profile observation**: opening the `GUEST_CHECKOUT` approval URL with
+  no PayPal session shows “Pay with PayPal”, email, password, **Log In** and
+  **Create an Account**. No card form, no card mention.
+- **Live merchant**: a Dominican individual business account on Banco de
+  Reservas de la República Dominicana — so the 37-country card limitation applies
+  to production, not just to the sandbox.
+- **The code is not the problem**: `experience_context.landing_page` accepts
+  `GUEST_CHECKOUT` and both functions already send it.
+
+Therefore the card-without-account requirement cannot be met by a change in this
+repository. It stays an owner decision between options (a), (b) and (c) above.
+Option (c) also constrains the copy: until another provider exists, the purchase
+surfaces must not promise card payment to a buyer without a PayPal account.
+
+The same session found one new go-live blocker and closed an old one:
+
+- **New, then fixed — the live REST app `nomadalingo` had no webhook.**
+  Created 2026-12-03, credentials present, zero webhooks: live captures would
+  have arrived only via the reconcile worker, with no signature-verified event
+  row and no notice of an out-of-band refund or reversal. **Created 2026-12-06**
+  in the same session: id `5TU43368P0024061G` at
+  `https://ccbxqpsxfgqqrwpkofba.supabase.co/functions/v1/paypal-webhook` with the
+  same 24 event types as sandbox; post-save verification in
+  `docs/payment-evidence.md` §2.3. Remaining: store that id as the live
+  project's `PAYPAL_WEBHOOK_ID` — an owner action on live secrets, not
+  automatable from here.
+- **Closed — webhook coverage.** The sandbox app listens to 24 event types
+  covering every prefix the handler routes; the eight that have fired were all
+  processed. No gap (evidence §2.3).
+- **Corrected — the two `review_required` checkouts.** They are not a stuck
+  `Payment Review` state: a `PENDING` capture later completed and was refunded at
+  PayPal, and the reconcile pass moved the checkout to the staff-decision state
+  by design. The gap is the missing staff surface to resolve that state (§2.4).
+
 ### Staging verified — 2026-12-06
 
 The owner reported the suite green on `kaomvtrzmdzpbqjevaqq`; the read-only
@@ -1701,6 +1742,8 @@ was driven with sandbox fixtures rather than a real buyer.
 | Play release / track | none — no Android release exists |
 | Live URL | `https://nomadalingoapp.expo.app` |
 | Release timestamp | 1.0 live; 2.0 not released |
+| PayPal sandbox app | `NomadaLingo Staging` → `kaomvtrzmdzpbqjevaqq`; webhook `2WK42264R7150071H`, 24 event types |
+| PayPal live app | `nomadalingo` (created 2026-12-03) → `ccbxqpsxfgqqrwpkofba`; webhook `5TU43368P0024061G` (created 2026-12-06), same 24 event types |
 
 ---
 
@@ -1718,6 +1761,8 @@ was driven with sandbox fixtures rather than a real buyer.
 | 2026-12-06 | The sandbox payer cannot answer the Dominican card question, and two inputs that would are still unrecorded: the sandbox business account's **country** and its **guest-payment setting**. Guest card entry is granted per buyer country and per merchant configuration, and a browser with a signed-in PayPal session reports "card unavailable" identically to a genuinely ineligible buyer. | **Resolved 2026-12-06 from the developer dashboard, which the owner signed in to.** Country: **DO** — read twice, in the accounts table and on the account page (`Q687UR8DKMF66`, verified, USD balance). Guest-payment setting: **does not exist** on this account; its only settings are Payment Review and Negative Testing, so the classic "payPal account optional" toggle is not exposed in either dashboard. The PayPal MCP cannot do this — its ten tools are invoices, payment links, disputes and transaction search — which is now written into `docs/payment-evidence.md` §2. The remaining card observation needs a fresh order and is tracked in the row above. | RESOLVED |
 | 2026-12-06 | The live annual-pass price was unset: live had no plan row, and `club_plans` is what fixes the price the store metadata and paywall must state. | Owner set it at **USD 300 per year (30000 minor)**. Inserted as `club-pass-live` (`kind='annual_pass'`, `duration_months=12`, `paypal_plan_id` null, `approved_at` 2026-12-06 20:30:16Z). Measured: `club_plans` carries no trigger and no policy, so the row lands ahead of the purchase switch without weakening it; a live membership or checkout still raises `commerce_disabled_or_wrong_environment` while `commerce_settings` is `sandbox` / `purchases_enabled=false`. | RESOLVED |
 | 2026-12-06 | Production still carries the sandbox commerce history from the single-project phase: `commerce_settings` is the one sandbox singleton, `club_plans` holds `club-pass-sandbox`, and there are 8 sandbox checkouts (2 `review_required`), 2 cancelled sandbox memberships, 1 paid period, 1 completed refund, 19 sandbox webhooks, 4 fixture members, 1 fixture event — plus a **sandbox $5 `payment_event_terms` row on the real event** `c450b6b8-b0c6-498f-ae9a-b08bbf63c458`. | Residue **kept as history, delete nothing** (decided 2026-12-06): the audit trail is worth more than a clean table and `guard_commerce_row` keeps the scopes apart. The live plan price is recorded (`club-pass-live`, 30000 minor, 12 months, `approved_at` set) and is inert — `commerce_settings` stays `sandbox` / `purchases_enabled=false`, so `guard_commerce_environment` refuses any live membership or checkout. Still to do at go-live: flip the singleton, add live `payment_event_terms` for the real event (the $5 sandbox row is not a live price) and live `club_event_rules`. Sequence in `docs/environments.md` §4.4. | OPEN |
+| 2026-12-06 | The live REST app `nomadalingo` existed since 2026-12-03 with **zero webhooks**: a live capture would have reached the app only through the reconcile worker — no signature-verified `paypal_webhook_events` row, and no notice of an out-of-band refund or reversal. | **Created 2026-12-06** in the developer dashboard: webhook `5TU43368P0024061G` → `https://ccbxqpsxfgqqrwpkofba.supabase.co/functions/v1/paypal-webhook`, the same 24 event types as the sandbox app; read back from the table and confirmed, and the app's feature toggles verified unchanged by the save. Empty-body POST to the URL returns 503 (function deployed, payload unverified), matching staging. | RESOLVED |
+| 2026-12-06 | The live project's PayPal secrets are not set, so the live webhook cannot verify signatures and a live order cannot be created: `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` (live app `nomadalingo`), `PAYPAL_WEBHOOK_ID` (`5TU43368P0024061G`), `PAYPAL_ENV=live`, and `PAYPAL_MERCHANT_ID` — which is not shown in either dashboard and must be read from `GET /v1/identity/oauth2/userinfo` once the credentials exist. | Owner action on live secrets (§5 hard stop; names only here). After they are set, verify in order: the function answers a sandbox-shaped request, `purchases_enabled` still 0, then the runbook's first live capture with `PAYMENTS_ENABLED` and `PAYPAL_LIVE_APPROVED` set deliberately. | OPEN |
 
 | 2026-12-02 | Commercial inputs for the paid scope are missing: no ticket prices, no included-session dates, no approved refund/cancellation policy, no approved partner offer. | Owner supplies prices, included session dates and final policy; approves each partner's written offer before publication. Staff can enter them at `/staff/commerce`. | OPEN |
 | 2026-12-02 | Prototype QA fixtures and demo2's temporary owner access remain in production; the test also changed one original attendance timestamp/checker. | Approve narrowly scoped removal of 3 opt-ins, 2 added attendance rows and the demo2 owner role, plus restoration of the original attendance metadata documented above. Then verify counts, metrics and the staff guard. | OPEN |
