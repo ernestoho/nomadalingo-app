@@ -113,7 +113,9 @@ No behavioural difference, and none in the other twelve (`announce_to_event`,
 **Gate 1 — schema: PASS.** The repository builds the schema live already has.
 Promotion is not a schema replay.
 
-### 3.2 What actually differs: the migration history
+### 3.2 What actually differed: the migration history
+
+Measured **before** the repair (§3.5 records the repair itself):
 
 | | Live | Staging | Repository |
 | --- | --- | --- | --- |
@@ -158,9 +160,10 @@ timestamps — was considered and rejected:
 `supabase_migrations`, so it is unaffected either way.
 
 After the repair: staging and live hold the same 23 versions as the files, and
-`db push` becomes a no-op instead of a re-application of everything.
+`db push` becomes a no-op instead of a re-application of everything. That
+operation was executed on 2026-12-06; the before/after measurements are in §3.5.
 
-### 3.4 Reproducibility: the local replay is byte-equal to both
+### 3.4 Reproducibility: the local replay matches both
 
 `bash scripts/db-local.sh` replays every migration on a throwaway Postgres 17,
 runs the six verifiers (`verify-meetups`, `verify-venues`, `verify-commerce`,
@@ -168,8 +171,7 @@ runs the six verifiers (`verify-meetups`, `verify-venues`, `verify-commerce`,
 `verify-commerce-deletion`) and three two-session races. It exits `0` and touches
 no hosted project.
 
-Fingerprinting that local database the same way gives the **same hashes as
-staging and live**:
+Fingerprinting that local database with the same SQL as the two hosted projects:
 
 | Class | Repo replay | Staging | Live |
 | --- | --- | --- | --- |
@@ -182,46 +184,108 @@ staging and live**:
 | Views | 1 · `20a05ce8…` | same | same |
 | Sequences | 2 · `193031cd…` | same | same |
 | Enum types | 14 · `bd81d03e…` | same | same |
-| Functions (normalised) | 142 · `6e2346dd…` | same | same |
+| Functions (bodies, normalised) | 142 · `ec1e7efd…` | same | 142 · `19001633…` |
+
+Two rows need a footnote, because “same” is not true for all three on the same
+axis:
+
+- **Function bodies.** The replay and staging are identical (`ec1e7efd…`). Live
+  is not: 15 of its 142 bodies differ, by a comment in `has_blocked_terms`, a
+  literal line break in `set_event_venue`, a comma position in `delete_event`,
+  and twelve more of the same kind. They were read one by one this session —
+  none changes behaviour, and none changes a signature, so the function *set* is
+  identical in all three.
+- **Function ACLs.** Live and staging are identical (`a2a47a74…`). The replay is
+  not (`47ae9ded…`): the local shim has no `anon` / `authenticated` /
+  `service_role` roles to grant to, so `proacl` cannot match by construction.
+  `security definer` and `search_path` agree in all three.
+
+Neither difference is a drift to fix. The cosmetic one is §6, item 3; the ACL one
+is a property of replaying on stock Postgres.
 
 The local database reports 178 functions in `public` only because the platform
 shim installs `pgcrypto` into `public` while Supabase installs it into
-`extensions`; excluding extension-owned functions leaves exactly the same 142.
+`extensions`; excluding extension-owned functions (`pg_depend.deptype = 'e'`)
+leaves exactly the same 142, which is what the row above measures.
 
 **Gate 1 — schema: PASS, with evidence.** Repository, staging and live are the
-same database.
+same database: 33 tables, 306 columns, 44 policies, 117 triggers, 197
+constraints, 90 indexes, 1 view, 2 sequences, 14 enum types and 142 functions
+with identical signatures, all with identical hashes except the two cosmetic
+axes above.
+
+### 3.5 The repair, executed — 2026-12-06
+
+The fingerprint in §3.4 was run **before and after** on each project, with the
+same SQL. Rows are replaced inside one transaction that aborts unless it lands
+exactly 23 non-null names, so a partial repair cannot be left behind.
+
+| Project | Migrations before → after | Every other class |
+| --- | --- | --- |
+| staging `kaomvtrzmdzpbqjevaqq` | 23 · `a7f9e327…` → 23 · `ece183e9…` | unchanged: all 12 hashes identical |
+| live `ccbxqpsxfgqqrwpkofba` | 22 · `02fbfb4e…` → 23 · `ece183e9…` | unchanged: all 12 hashes identical |
+
+Both projects now carry the **same** history hash, `ece183e9086b9b1f26810f12923ceb39`,
+which is the repository's 23 versions and names — `20261023000000` …
+`20261205000000`, `init` (not `init_schema`) first, `club_annual_pass` last,
+`notification_dispatch` present.
+
+The proof that this touched bookkeeping and nothing else, live:
+
+```
+                    before                             after
+columns             306 b5043c45…                      306 b5043c45…
+constraints         197 3a5ea611…                      197 3a5ea611…
+enumtypes            14 bd81d03e…                       14 bd81d03e…
+fn_acl_secdef_config 142 a2a47a74…                     142 a2a47a74…
+fn_bodies_normalised 142 19001633…                     142 19001633…
+indexes              90 612805aa…                      90 612805aa…
+policies             44 479cd2b5…                      44 479cd2b5…
+relacl_rls           36 582e30dc…                      36 582e30dc…
+sequences             2 193031cd…                       2 193031cd…
+tables               33 18e45406…                      33 18e45406…
+triggers            117 c6ddccd3…                     117 c6ddccd3…
+views                 1 20a05ce8…                       1 20a05ce8…
+migrations           22 02fbfb4e…                      23 ece183e9…   ← the only change
+```
+
+Staging measured the same way: 12 of 13 identical, `migrations` the only
+difference (`a7f9e327…` → `ece183e9…`). No DDL ran, no row outside
+`supabase_migrations` changed, and nothing was renamed in the repository.
+
+Rollback, if it were ever needed: re-insert the pre-repair rows measured in §3.2.
+
 
 ## 4. Promotion runbook (staging → live)
 
-Nothing here is executed yet.
+Steps 2, 3 and the price half of step 4 are done. Nothing that touches money or
+the purchase switch is done.
 
 1. **Freeze.** No new migrations on staging. Record the commit and the 23-version
    list from §3.2. That list is the promotion's input.
-2. **Repair staging's history** to the repository's 23 versions — 23 `delete`s and
-   23 `insert`s in `supabase_migrations.schema_migrations`, no DDL. Staging is not
-   production, so this needs no approval, and it is reversible by re-inserting the
-   measured list in §3.2.
-3. **Repair live's history.** The same operation, plus `notification_dispatch`,
-   whose objects are already present and identical (§3.2). Bookkeeping only: the
-   fingerprint in §3.4 must produce the same numbers before and after, and it is
-   re-run to prove it.
-   Only insert a version whose objects are verifiably present; §3.2 is that
-   evidence for all 23.
-   **This writes to the production project and needs explicit approval (§6.1).**
+2. ~~**Repair staging's history**~~ — **done 2026-12-06** (§3.5). 23 `delete`s and
+   23 `insert`s in `supabase_migrations.schema_migrations`, no DDL; the only
+   fingerprint that moved was `migrations` (`a7f9e327…` → `ece183e9…`).
+3. ~~**Repair live's history**~~ — **done 2026-12-06, with the owner's approval
+   recorded in §6.1** (§3.5). Bookkeeping only: 22 rows replaced by the
+   repository's 23, `notification_dispatch` included because every object it
+   creates was already present and identical (§3.2). All 12 schema classes
+   measured unchanged before and after; `migrations` moved `02fbfb4e…` →
+   `ece183e9…`. Live and staging now carry the same history hash.
 4. **Config rows, explicitly, environment-scoped.** `club_plans` (live rows only,
    `approved_at` set only after the owner approves the price), `commerce_settings`,
    `payment_event_terms` for real events, `club_event_rules` for real events.
    Never `insert into … select … from staging`: that is how sandbox rows would
    arrive. Each insert is written out and reviewed.
 
-   Measured 2026-12-06, live holds **no live configuration** — but it does hold
-   the sandbox history from the single-project phase, which turns this step from
-   “insert” into “switch”:
+   Measured 2026-12-06, live holds **no live commerce configuration except the
+   plan price** — but it does hold the sandbox history from the single-project
+   phase, which turns this step from “insert” into “switch”:
 
    | Table | Live today |
    | --- | --- |
    | `commerce_settings` | one row; `singleton` is the primary key, `environment = 'sandbox'`, `purchases_enabled = false` |
-   | `club_plans` | one row: `club-pass-sandbox`, 30000 minor, 12 months, approved, `environment = 'sandbox'` |
+   | `club_plans` | two rows: `club-pass-sandbox` (sandbox, 30000 minor, 12 months, approved) and `club-pass-live` (live, 30000 minor, 12 months, approved — inserted 2026-12-06) |
    | `payment_event_terms` | one sandbox row, 500 minor, on the **real** event `c450b6b8-b0c6-498f-ae9a-b08bbf63c458` |
    | `payment_checkouts` | 8 sandbox: 2 confirmed, 2 expired, 2 `review_required`, 1 refunded, 1 cancelled |
    | `club_memberships` | 2 sandbox, both `CANCELLED`, no capture id |
@@ -233,18 +297,42 @@ Nothing here is executed yet.
    `commerce_settings` is a singleton keyed on `singleton`, so live cannot hold a
    live row and a sandbox row at once: going live is an **UPDATE** of that one row
    to `environment = 'live'`, which is the switch `guard_commerce_environment`
-   reads. Everything else follows: insert the live plan row, insert live
-   `payment_event_terms` for each real event — the sandbox $5 row on
-   `c450b6b8-…` is not a live price — and live `club_event_rules`.
+   reads. Everything else follows: insert live `payment_event_terms` for each
+   real event — the sandbox $5 row on `c450b6b8-…` is not a live price — and live
+   `club_event_rules`.
 
-   What happens to the sandbox residue above — keep it as history or delete it —
-   is a separate destructive decision and is **not** part of this runbook.
+   **The plan row does not have to wait for the switch.** `guard_commerce_environment`
+   is attached to `payment_checkouts` and `club_memberships` only; measured
+   2026-12-06, `public.club_plans` has **zero triggers and zero policies**, so a
+   live plan row can be recorded while the singleton still says `sandbox`. That is
+   what was done, on the owner's approved price:
+
+   | id | environment | kind | amount | duration | paypal_plan_id | approved_at |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | `club-pass-live` | `live` | `annual_pass` | 30000 minor USD | 12 months | null | 2026-12-06 20:30:16Z |
+
+   It is inert, and provably so: `select count(*) from commerce_settings where
+   environment='live' and purchases_enabled` returns **0**, so the first insert
+   of a live membership or live checkout raises
+   `commerce_disabled_or_wrong_environment` before any provider call. Flipping
+   `approved_at` back to null is a second, independent switch.
+
+   **The sandbox residue stays.** Decided 2026-12-06: keep every sandbox row as
+   history, delete nothing. The audit trail for the proven captures, the two
+   `review_required` checkouts and the refund is worth more than a clean table,
+   and deleting production rows is destructive for no functional gain while
+   `guard_commerce_row` keeps sandbox and live rows from being confused. Step 6
+   therefore does **not** look for an empty project; it looks for the values in
+   the table above and no *new* sandbox rows after the switch.
 5. **Functions.** Deploy the same commit to live, then set live secrets (names
    only, values never in the repo). `PAYMENTS_ENABLED` stays `false`.
 6. **Verify.** `npx tsc --noEmit`, `bash scripts/db-local.sh` and `--rollback`,
    `check-membership`, `check-provider-events`, `notify:check`; then re-run §3.4's
-   fingerprint against live and expect **no change** to any row except
-   `schema_migrations`, and confirm read-only that live holds no sandbox rows.
+   fingerprint against live and expect **no change**. Because the sandbox residue
+   stays by decision, the read-only check is not “live holds no sandbox rows” but
+   “the residue still matches the table in §4.4 and no new sandbox row appears
+   after the switch”, plus `select count(*) from commerce_settings where
+   environment='live' and purchases_enabled` = 1.
 7. **Open the gate.** `PAYMENTS_ENABLED=true` and `PAYPAL_LIVE_APPROVED=true` only
    after the first live capture is verified end to end — capture id, webhook row,
    state change.
@@ -277,18 +365,25 @@ sandbox and live rows from being confused while it remains.
 
 ## 6. Decisions this plan needs
 
-1. **Approval to repair live's migration history (step 3).** It writes rows into
-   the production project. It changes no schema, and the fingerprint is re-run
-   before and after to prove it. Until approved, the alternative is to leave
-   live's rows alone and accept that `db push` cannot be used against live.
-2. **Live price for the annual pass.** Live has no plan row. Creating one sets
-   the live price; `approved_at` is filled only after the owner approves the
-   number, so this is a pricing decision, not an engineering one.
+1. **Approval to repair live's migration history (step 3).** — **Approved and
+   executed 2026-12-06.** The owner authorised the 23 inserts / 22 deletes on
+   `supabase_migrations` explicitly, as bookkeeping with a before/after
+   fingerprint and no schema change. Result and evidence: §3.5. 12 of 13
+   fingerprint classes byte-identical; `migrations` the only one that moved.
+2. **Live price for the annual pass.** — **Answered 2026-12-06: USD 300 per
+   year (30000 minor).** The owner approved the number, so `club-pass-live` was
+   inserted with `approved_at` set (§4.4). This is the price the store metadata
+   and the paywall must state.
 3. **Optional cosmetic refresh.** Re-applying the 15 formatting-only function
    bodies against live would make `pg_dump` output byte-identical. Not needed for
-   behaviour; it only removes noise from future diffs.
+   behaviour; it only removes noise from future diffs. Still open, still optional.
+4. **What happens to the sandbox residue in live.** — **Answered 2026-12-06:
+   keep it, delete nothing.** Audit trail over a clean table; the environment
+   guards already keep sandbox and live rows apart. No approval for a destructive
+   delete was needed because no delete will happen.
 
-Answered: live data is **kept** (see rule 1); live config does **not** exist yet.
+Answered: live data is **kept** (see rule 1); live config is now the plan price
+plus the sandbox residue, and deliberately nothing else until the switch.
 
 ## 7. What this plan deliberately leaves alone
 

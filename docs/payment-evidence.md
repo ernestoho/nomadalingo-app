@@ -105,6 +105,18 @@ So the experiment has to control for it:
    serves guest card entry to merchants in supported countries) and its
    **guest payments** setting. Both are dashboard reads, both belong in this file
    before the experiment runs.
+
+   **The `paypal-sandbox` MCP cannot answer step 0, or start step 2.** Measured
+   2026-12-06, it exposes ten tools and no more: create/list/send invoices
+   (single and bulk), create/list payment links and one payment-link status
+   lookup, list disputes, and transaction search. None reads account or merchant
+   configuration, and none creates an Orders v2 order — so neither the merchant
+   country nor the guest-payments flag is reachable from here, and the approval
+   URL still has to come from the deployed function. What it *can* do is
+   cross-check money after the fact: `list_transactions` over a date range
+   returns captures and refunds with status and timestamps, which is a second
+   source for §1, and `list_disputes` covers the chargeback question. Both are
+   reads.
 1. Use a fresh browser profile, or a private window with no PayPal cookies, and
    do not sign in at any point.
 2. Start the order through the deployed function (`action: 'create'`) so it
