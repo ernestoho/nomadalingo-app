@@ -1,98 +1,80 @@
-# Draftbit in this repository
+# Draftbit — removed 2026-12-06
 
-Draftbit is a design/preview tool, not part of the build. Its GitHub integration
-does three things that collide with this repo, so the integration is kept on a
-throwaway branch and never on `main`.
+Draftbit was never part of the build. It was a cloud design/preview tool that
+connected to this repository through a GitHub integration and, on import,
+rewrote the package manager. On the owner's instruction it has been removed
+completely and its GitHub integration disconnected.
 
-## What went wrong
+## What was removed
 
-Draftbit imported the repo on `main` and pushed a branch named
-`draftbit-working-b7af8dfe-0965-4716-b15e-cc105fa5e69a`. Its four commits
-contain **no application code at all** — only the package-manager switch that
-Draftbit performs on import:
+| Thing | State |
+| --- | --- |
+| `preview/draftbit` (local and `origin`) | deleted |
+| `draftbit-working-b7af8dfe-0965-4716-b15e-cc105fa5e69a` | deleted |
+| `draftbit-working-c5602c5f-6e1d-42ca-ae68-64472b99b217` | deleted |
+| Draftbit GitHub App install | owner action, see below |
+| Draftbit MCP server | already absent from `opencode.jsonc` (removed 2026-12-06) |
+
+`feat/paypal-tickets-club-pass`, `main`, and `feat/venues-sponsors-photos` are
+untouched. The PayPal implementation stays on the feature branch.
+
+With those branches gone, the only branches on `origin` are `main` and the
+working feature branches.
+
+## Disconnecting the integration
+
+The GitHub App installation cannot be removed from a repository token. The app
+is installed on the owner's GitHub account, so it is removed there:
+
+1. <https://github.com/settings/installations> → **Draftbit** → **Configure**.
+2. Either **Uninstall** (removes access everywhere) or remove
+   `ernestoho/nomadalingo-app` from *Repository access* and save.
+3. Optionally archive the project in the Draftbit dashboard so it stops
+   attempting a sync; Draftbit keeps its cloud screens until the project is
+   deleted there.
+
+Measured 2026-12-06: the repository has **no webhooks and no deploy keys**, so
+the GitHub App installation is the only inbound integration; deleting the
+branches already stops any push from reaching a branch this repo tracks.
+
+## Why it was removed
+
+Draftbit's import commits contained no application code — only the
+package-manager switch it performs:
 
 ```text
 package.json       "packageManager": "npm@10.9.0"  →  "yarn@4.19.0"
 package-lock.json  deleted
-yarn.lock          added (12,957 lines)
+yarn.lock          added
 .yarnrc.yml        added
 .gitignore         + .yarn/install-state.gz
 ```
 
-That is the conflict. Every install in this repo — CI, `npm ci`, EAS, the
-Codex environment — expects the npm lockfile. Merging that branch would either
-break installs or silently swap the dependency graph for a lockfile nobody
-reviewed.
+Every install here (CI, `npm ci`, EAS) expects the npm lockfile, so a merged
+working branch would have broken installs or silently swapped the dependency
+graph. The integration also pointed at `main` for 1.0, so its previews were of
+the shipped app rather than the 2.0 work.
 
-It also diverged from the work that matters: the branch sits on `main`, not on
-`feat/paypal-tickets-club-pass`, so previewing it previews 1.0.
+It provided no value that the deployed previews do not: the app is previewed at
+its real URLs, from the real source, against the real backend.
 
-## The rule
+## What stays
 
-| Thing | Where it points |
-| --- | --- |
-| `main` | 1.0, live on the App Store. Frozen until the 2.0 line ships. |
-| `feat/paypal-tickets-club-pass` | the work. Everything merges here. |
-| `preview/draftbit` | a disposable mirror of the work, for Draftbit only. |
+- **`.github/workflows/repo-guard.yml`** is unchanged and still runs. It now
+  protects against *any* tool or contributor introducing `yarn.lock` /
+  `pnpm-lock.yaml`, deleting `package-lock.json`, or declaring a non-npm
+  `packageManager`. Its `preview/**` exemption is inert but harmless.
+- **`main` remains frozen** behind the `release` label rule.
 
-Draftbit connects to **`preview/draftbit`**. Never to `main`, never to the
-feature branch.
+## If Draftbit comes back
 
-Why a mirror instead of pointing Draftbit at the feature branch: Draftbit pushes
-back. Pointed at `feat/paypal-tickets-club-pass`, its next sync commits the yarn
-switch (and any draft screen it holds) straight into the branch we ship. Pointed
-at `preview/draftbit`, the same commits land somewhere disposable.
-
-## Refreshing the preview
-
-When the screens move and the preview is stale:
-
-```sh
-git fetch origin
-# --no-track matters: without it the mirror silently starts tracking the
-# feature branch, and a later `git push` from it would push there.
-git branch -f --no-track preview/draftbit origin/feat/paypal-tickets-club-pass
-git push --force-with-lease origin preview/draftbit
-git branch --set-upstream-to=origin/preview/draftbit preview/draftbit
-```
-
-Then pull/refresh in Draftbit. Anything Draftbit already committed to the old
-`preview/draftbit` is discarded by the force-push, which is the point: the
-feature branch is the source of truth, the preview branch is a rendering of it.
-
-## Connecting Draftbit (dashboard, not CLI)
-
-1. In the Draftbit project, open **Settings → GitHub**.
-2. Change the connected branch to `preview/draftbit` and save.
-3. Re-sync / pull so Draftbit reads that branch instead of `main`.
-4. If Draftbit created a `draftbit-working-…` branch, delete it in GitHub after
-   the re-sync succeeds — it is not needed once the branch is set explicitly.
-
-Draftbit keeps its draft screens in its own cloud. Deleting a GitHub branch does
-not touch them.
-
-## Guards that are in place
-
-- **`.github/workflows/repo-guard.yml`** fails any push or PR whose tree
-  contains `yarn.lock`/`pnpm-lock.yaml`, is missing `package-lock.json`, or
-  declares a non-npm `packageManager`. Pushes to `preview/**` are exempt, because
-  that branch exists precisely to absorb Draftbit's conversion.
-- **The same workflow** fails any pull request into `main` that does not carry
-  the `release` label, so a merge into `main` is a decision rather than a reflex.
-- **`opencode.jsonc`** no longer declares a `draftbit` MCP server. The entry
-  pointed at `https://draftbit.com`, which is not an MCP endpoint; it failed to
-  connect on every session and was removed on 2026-12-06.
-
-## If the branch comes back
-
-A new `draftbit-working-…` branch is not an emergency — it means the integration
-was reconnected to a branch it should not own. Do not merge it, do not rebase
-the work onto it. Check it contains no app code:
+A reconnected integration will create a `draftbit-working-…` branch. Do not
+merge it. Check it carries no app code:
 
 ```sh
 git fetch origin
 git diff --stat origin/main...origin/<draftbit-branch> -- . ':!yarn.lock' ':!package-lock.json'
 ```
 
-If that prints only manifest files, delete the branch and fix the connected
-branch in Draftbit's settings.
+If that prints only manifest files, delete the branch and disconnect the
+integration again at the link above.

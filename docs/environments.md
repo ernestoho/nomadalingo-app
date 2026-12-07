@@ -284,7 +284,7 @@ the purchase switch is done.
 
    | Table | Live today |
    | --- | --- |
-   | `commerce_settings` | one row; `singleton` is the primary key, `environment = 'sandbox'`, `purchases_enabled = false` |
+   | `commerce_settings` | one row; `singleton` is the primary key, `environment = 'sandbox'`, `purchases_enabled = true` since 2026-12-06 (owner opened the sandbox switch for the preview; see the note below) |
    | `club_plans` | two rows: `club-pass-sandbox` (sandbox, 30000 minor, 12 months, approved) and `club-pass-live` (live, 30000 minor, 12 months, approved — inserted 2026-12-06) |
    | `payment_event_terms` | one sandbox row, 500 minor, on the **real** event `c450b6b8-b0c6-498f-ae9a-b08bbf63c458` |
    | `payment_checkouts` | 8 sandbox: 2 confirmed, 2 expired, 2 `review_required`, 1 refunded, 1 cancelled |
@@ -293,6 +293,22 @@ the purchase switch is done.
    | `payment_refunds` | 1 completed (the proven ticket refund) |
    | `paypal_webhook_events` | 19 sandbox |
    | `commerce_private.fixture_members` / `fixture_events` | 4 / 1 |
+
+   **Sandbox switch opened for the preview, 2026-12-06.** The owner enabled
+   purchases to exercise the PayPal sandbox flow on the preview deployment.
+   `commerce_settings` is still `sandbox` (so `guard_commerce_environment`
+   continues to refuse any live checkout or membership), and
+   `PAYPAL_ENV` is still `sandbox`, so no real money can move. The switch is
+   project-wide by design — there is one settings row — and the public website
+   currently has **no production deployment** (`nomadalingo.com` answers
+   Cloudflare's "Nothing is here yet"), so nothing sells there. Native clients
+   cannot start a purchase at all (`paymentAction` refuses outside the
+   commerce website origin). Close it again before any production web deploy:
+
+   ```sql
+   update public.commerce_settings set purchases_enabled = false
+    where environment = 'sandbox';
+   ```
 
    `commerce_settings` is a singleton keyed on `singleton`, so live cannot hold a
    live row and a sandbox row at once: going live is an **UPDATE** of that one row
