@@ -22,6 +22,10 @@
 
 set -euo pipefail
 
+# Existing preview points at production data. Do not publish from this branch.
+echo 'Deployment disabled on staging development line pending isolated hosting.' >&2
+exit 1
+
 cd "$(dirname "$0")/.."
 
 PROJECT="${PAGES_PROJECT:-nomadalingo}"

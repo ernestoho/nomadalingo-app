@@ -7,23 +7,37 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "autoIncrement": true,
-      "environment": "development"
+      "autoIncrement": false,
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://kaomvtrzmdzpbqjevaqq.supabase.co",
+        "EXPO_PUBLIC_COMMERCE_ENABLED": "false",
+        "EXPO_PUBLIC_COMMERCE_WEB_ORIGIN": "https://staging-commerce-not-configured.invalid"
+      }
     },
     "preview": {
       "distribution": "internal",
-      "autoIncrement": true,
-      "environment": "preview"
+      "autoIncrement": false,
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://kaomvtrzmdzpbqjevaqq.supabase.co",
+        "EXPO_PUBLIC_COMMERCE_ENABLED": "false",
+        "EXPO_PUBLIC_COMMERCE_WEB_ORIGIN": "https://staging-commerce-not-configured.invalid"
+      }
     },
     "simulator": {
       "distribution": "internal",
-      "environment": "production",
+      "environment": "preview",
       "env": {
-        "EXPO_PUBLIC_USE_RN_FETCH": "1"
+        "EXPO_PUBLIC_USE_RN_FETCH": "1",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://kaomvtrzmdzpbqjevaqq.supabase.co",
+        "EXPO_PUBLIC_COMMERCE_ENABLED": "false",
+        "EXPO_PUBLIC_COMMERCE_WEB_ORIGIN": "https://staging-commerce-not-configured.invalid"
       },
       "ios": {
         "simulator": true
-      }
+      },
+      "autoIncrement": false
     },
     "production": {
       "autoIncrement": true,
@@ -31,6 +45,9 @@
       "env": {
         "EXPO_PUBLIC_USE_RN_FETCH": "1"
       }
+    },
+    "staging-simulator": {
+      "extends": "simulator"
     }
   },
   "submit": {

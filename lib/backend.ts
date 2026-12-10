@@ -3,8 +3,14 @@ import { createClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/lib/database.types';
 
-const backendUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const backendKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const configuredUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+// Development line is staging-only. Production promotion requires a reviewed change.
+export const STAGING_BACKEND_URL = 'https://kaomvtrzmdzpbqjevaqq.supabase.co';
+const backendUrl = configuredUrl === STAGING_BACKEND_URL ? configuredUrl : undefined;
+const configuredKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const backendKey = backendUrl && configuredKey?.startsWith('sb_publishable_') ? configuredKey : undefined;
+export const validatedBackendUrl = backendUrl;
+export const validatedBackendKey = backendKey;
 
 /**
  * Names of the backend values that are not present in this build.
@@ -25,8 +31,8 @@ const FALLBACK_URL = 'https://backend-not-configured.invalid';
 const FALLBACK_KEY = 'backend-not-configured';
 
 export const supabase = createClient<Database>(
-  backendUrl ?? FALLBACK_URL,
-  backendKey ?? FALLBACK_KEY,
+  isBackendConfigured ? backendUrl! : FALLBACK_URL,
+  isBackendConfigured ? backendKey! : FALLBACK_KEY,
   {
     auth: {
       storage: {

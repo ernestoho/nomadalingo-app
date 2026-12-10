@@ -47,6 +47,8 @@ env:
 
 jobs:
   capture:
+    # Historical production workflow: never execute from a development ref.
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:

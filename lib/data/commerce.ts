@@ -2,16 +2,15 @@ import { useEffect } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { supabase } from '@/lib/backend';
+import { supabase, isBackendConfigured, validatedBackendUrl, validatedBackendKey } from '@/lib/backend';
 import { useAuth } from '@/lib/auth';
-import { BRAND_LINKS } from '@/lib/brand';
 
-export const commerceEnabled = process.env.EXPO_PUBLIC_COMMERCE_ENABLED === 'true';
+export const commerceEnabled = isBackendConfigured && process.env.EXPO_PUBLIC_COMMERCE_ENABLED === 'true';
 // Preview can be exercised before apex cutover, but never accept an arbitrary
 // redirect origin from query parameters or local storage.
 const configuredCommerceOrigin = process.env.EXPO_PUBLIC_COMMERCE_WEB_ORIGIN;
-export const commerceWebOrigin = configuredCommerceOrigin === 'https://commerce-preview.nomadalingo.pages.dev'
-  ? configuredCommerceOrigin : BRAND_LINKS.commerce;
+export const commerceWebOrigin = configuredCommerceOrigin === 'https://nomadalingo-staging.pages.dev'
+  ? configuredCommerceOrigin : 'https://staging-commerce-not-configured.invalid';
 export const isCommerceWebsite = Platform.OS === 'web' && typeof window !== 'undefined'
   && window.location.origin === commerceWebOrigin;
 const uuid = z.string().uuid();
@@ -49,12 +48,13 @@ export type StaffCommerceStatus = z.infer<typeof staffStatus>;
 /** New tables use explicit runtime schemas until hosted types can be regenerated
  * after the separately approved migration. The existing auth client owns JWTs. */
 async function rest<T>(path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
+  if (!isBackendConfigured) throw new Error('Staging backend is not configured');
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
   if (!data.session) throw new Error('Sign in / Inicia sesión');
-  const response = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/rest/v1/${path}`, {
+  const response = await fetch(`${validatedBackendUrl}/rest/v1/${path}`, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' },
+    headers: { apikey: validatedBackendKey ?? '', Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const result: unknown = await response.json();
@@ -72,6 +72,7 @@ export async function paymentAction(
 ) {
   // Native clients can refresh verified membership status, but never initiate
   // or capture a payment. The website owns all purchasing and management.
+  if (!isBackendConfigured) throw new Error('Staging backend is not configured');
   if (!isCommerceWebsite && !(service === 'paypal-membership' && body.action === 'status')) {
     throw new Error('Complete this action on nomadalingo.com / Completa esta acción en nomadalingo.com');
   }
@@ -89,7 +90,7 @@ export async function paymentAction(
 export async function openApproval(url: string) {
   if (!isCommerceWebsite) throw new Error('Checkout is available on the website only');
   const parsed = new URL(url);
-  if (parsed.protocol !== 'https:' || !['www.paypal.com', 'www.sandbox.paypal.com'].includes(parsed.hostname)) throw new Error('Invalid checkout URL');
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'www.sandbox.paypal.com') throw new Error('Invalid checkout URL');
   // Same-tab navigation survives popup blockers after the order-creation
   // request. Native never reaches PayPal directly; it opens our website first.
   window.location.assign(parsed.href);
@@ -100,6 +101,7 @@ export async function openCommerceWebsite(path: '/club-pass' | '/my-events' | `/
     && !(path.startsWith('/event/') && uuid.safeParse(path.slice('/event/'.length)).success)) {
     throw new Error('Invalid website destination');
   }
+  if (!commerceEnabled || commerceWebOrigin.endsWith('.invalid')) throw new Error('Staging commerce website is not configured');
   await Linking.openURL(new URL(path, commerceWebOrigin).href);
 }
 export function useCommerceRefresh() {

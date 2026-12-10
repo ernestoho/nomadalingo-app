@@ -33,6 +33,8 @@ env:
 
 jobs:
   reconcile:
+    # Historical production workflow: never execute from a development ref.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -64,6 +64,10 @@ const url = (process.env.SUPABASE_URL ?? process.env.EXPO_PUBLIC_SUPABASE_URL ??
 );
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
 
+if (url !== 'https://kaomvtrzmdzpbqjevaqq.supabase.co' || !preview) {
+  console.error('Development branch permits staging notification preview only; delivery is disabled.');
+  process.exit(2);
+}
 if (!url || !serviceKey) {
   console.error(
     'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.\n' +
