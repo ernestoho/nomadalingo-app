@@ -58,6 +58,6 @@ export const WEB_LANDING = {
  * all have to point at the same host, so it lives in one place.
  */
 export const BRAND_LINKS = {
-  web: 'https://nomadalingoapp.expo.app',
-  commerce: 'https://nomadalingo.com',
+  web: 'https://staging-web-not-configured.invalid',
+  commerce: 'https://staging-commerce-not-configured.invalid',
 } as const;

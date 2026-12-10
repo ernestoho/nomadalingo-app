@@ -1,13 +1,16 @@
 import { z } from 'npm:zod@4';
 
-export const environment = () => z.enum(['sandbox', 'live']).parse(Deno.env.get('PAYPAL_ENV') ?? 'sandbox');
+import { assertStagingPaymentRuntime } from './staging-payment-runtime.ts';
+export const environment = (): 'sandbox' | 'live' => assertStagingPaymentRuntime(Deno.env.get('SUPABASE_URL'), Deno.env.get('PAYPAL_ENV'));
 export function required(name: string) {
   const value = Deno.env.get(name);
   if (!value) throw new Error(`missing_${name}`);
   return value;
 }
 export function origin() {
+  environment();
   const url = new URL(required('OFFICIAL_WEB_ORIGIN'));
+  if (url.origin !== 'https://nomadalingo-staging.pages.dev') throw new Error('staging_web_origin_required');
   if (url.protocol !== 'https:' || url.pathname !== '/' || url.username || url.password || url.search || url.hash) {
     throw new Error('invalid_web_origin');
   }
@@ -19,13 +22,14 @@ export function assertPaymentsEnabled() {
 }
 const oauth = z.object({ access_token: z.string(), expires_in: z.number() });
 let cached: { token: string; expires: number } | undefined;
-const base = () => environment() === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com';
+const base = () => { environment(); return 'https://api-m.sandbox.paypal.com'; };
 async function token() {
+  environment();
   if (cached && cached.expires > Date.now()) return cached.token;
   const response = await fetch(`${base()}/v1/oauth2/token`, {
     method: 'POST',
     headers: { Authorization: `Basic ${btoa(`${required('PAYPAL_CLIENT_ID')}:${required('PAYPAL_CLIENT_SECRET')}`)}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'grant_type=client_credentials', signal: AbortSignal.timeout(20_000),
+    body: 'grant_type=client_credentials', redirect: 'error', signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error('paypal_auth_unavailable');
   const data = oauth.parse(await response.json());
@@ -37,7 +41,7 @@ export async function paypal(path: string, method = 'GET', body?: unknown, reque
   const response = await fetch(`${base()}${path}`, {
     method, headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json',
       Prefer: 'return=representation', ...(requestId ? { 'PayPal-Request-Id': requestId } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(25_000),
+    body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(25_000),
   });
   // Never interpret a timeout or HTTP error as proof that no money moved.
   if (!response.ok) throw new Error(`paypal_http_${response.status}`);

@@ -2,9 +2,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@4';
 import { amount, environment, minor, orderSchema, paypal, required } from './paypal.ts';
 
-export const admin = () => createClient(required('SUPABASE_URL'), required('SUPABASE_SERVICE_ROLE_KEY'), {
+export const admin = () => { environment(); return createClient(required('SUPABASE_URL'), required('SUPABASE_SERVICE_ROLE_KEY'), {
   auth: { persistSession: false, autoRefreshToken: false },
-});
+}); };
 export async function identity(req: Request) {
   const authorization = req.headers.get('Authorization') ?? '';
   const jwt = authorization.replace(/^Bearer\s+/i, '');
