@@ -1,0 +1,65 @@
+name: Repo guard — package manager and branch hygiene
+
+# CI only: no builds, deployments, payment calls or production credentials.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-manager:
+    name: npm is the only package manager
+    if: ${{ github.event_name == 'pull_request' || !startsWith(github.ref, 'refs/heads/preview/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify npm manifest and lockfile
+        run: |
+          if [ -e yarn.lock ] || [ -e pnpm-lock.yaml ] || [ -e .yarnrc.yml ]; then
+            echo "::error::Non-npm package manager files detected."
+            exit 1
+          fi
+          test -f package-lock.json
+          declared="$(node -p "require('./package.json').packageManager || ''")"
+          case "$declared" in
+            npm@*) echo "packageManager=$declared" ;;
+            *) echo "::error::Expected an explicit npm packageManager declaration."; exit 1 ;;
+          esac
+      - name: Install declared npm version
+        run: |
+          version="$(node -p "require('./package.json').packageManager")"
+          npm install --global "$version" --ignore-scripts --no-audit --no-fund
+      - name: npm ci must resolve
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+  main-is-frozen:
+    name: Production release authorization
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require release label for main pull requests
+        env:
+          RELEASE_REQUIRED: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
+          RELEASE_LABELED: ${{ contains(github.event.pull_request.labels.*.name, 'release') }}
+        run: |
+          if [ "$RELEASE_REQUIRED" = true ] && [ "$RELEASE_LABELED" != true ]; then
+            echo "::error::Production PR requires the release label after owner authorization."
+            exit 1
+          fi
+          echo "Release label policy satisfied or not applicable."
