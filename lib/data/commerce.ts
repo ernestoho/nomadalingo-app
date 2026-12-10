@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { supabase, isBackendConfigured, validatedBackendUrl, validatedBackendKey } from '@/lib/backend';
 import { useAuth } from '@/lib/auth';
+import { isSandboxApproval } from '@/lib/staging-environment';
 
 export const commerceEnabled = isBackendConfigured && process.env.EXPO_PUBLIC_COMMERCE_ENABLED === 'true';
 // Preview can be exercised before apex cutover, but never accept an arbitrary
@@ -90,7 +91,7 @@ export async function paymentAction(
 export async function openApproval(url: string) {
   if (!isCommerceWebsite) throw new Error('Checkout is available on the website only');
   const parsed = new URL(url);
-  if (parsed.protocol !== 'https:' || parsed.hostname !== 'www.sandbox.paypal.com') throw new Error('Invalid checkout URL');
+  if (!isSandboxApproval(url)) throw new Error('Invalid checkout URL');
   // Same-tab navigation survives popup blockers after the order-creation
   // request. Native never reaches PayPal directly; it opens our website first.
   window.location.assign(parsed.href);

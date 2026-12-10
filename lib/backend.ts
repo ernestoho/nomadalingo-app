@@ -3,12 +3,11 @@ import { createClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/lib/database.types';
 
-const configuredUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-// Development line is staging-only. Production promotion requires a reviewed change.
-export const STAGING_BACKEND_URL = 'https://kaomvtrzmdzpbqjevaqq.supabase.co';
-const backendUrl = configuredUrl === STAGING_BACKEND_URL ? configuredUrl : undefined;
-const configuredKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-const backendKey = backendUrl && configuredKey?.startsWith('sb_publishable_') ? configuredKey : undefined;
+import { validateStagingBackend } from '@/lib/staging-environment';
+
+const config = validateStagingBackend(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
+const backendUrl = config?.url;
+const backendKey = config?.key;
 export const validatedBackendUrl = backendUrl;
 export const validatedBackendKey = backendKey;
 
