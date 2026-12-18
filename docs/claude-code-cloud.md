@@ -45,7 +45,7 @@ All in a browser. About 15 minutes.
      `ccbxqpsxfgqqrwpkofba.supabase.co`,
      `developer.apple.com`, `support.google.com`, `get.maestro.mobile.dev`,
      `*.actions.githubusercontent.com`, `*.blob.core.windows.net`
-     (the last two let `gh run download` fetch the preview screenshots)
+     (the last two let the agent download the preview screenshots)
    - **Setup script:** `bash scripts/cloud-setup.sh`
    - **Environment variables:** only public values, the same two as `.env`:
      `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
@@ -96,13 +96,28 @@ Two hops, both free on this account: Expo builds, a GitHub Mac runner tests.
    section, fix, push, re-run. Keep the `deploy_alias_url`.
 4. Expo connector → `build_info` on the simulator build; take its application
    archive URL (the `.tar.gz`).
-5. Start the device run on GitHub:
-   `gh workflow run ios-preview.yml --ref <branch> -f build_url=<archive url>`
-   (add `-f public_slug=… -f event_title=…` to also open a public event page
-   signed out). Wait with `gh run watch`.
-6. `gh run download <run-id> -n ios-preview` and look at every screenshot,
-   and at the Maestro output on failure, before reporting. The owner can play
-   `preview.mp4` from the run page.
+5. Start the device run on GitHub. Cloud sessions block GitHub's GraphQL
+   API, so use REST through `gh api` (not `gh workflow run` / `gh run watch`):
+
+   ```sh
+   gh api -X POST repos/ernestoho/nomadalingo-app/actions/workflows/ios-preview.yml/dispatches \
+     -f ref=<branch> -f 'inputs[build_url]=<archive url>'
+   # optional: -f 'inputs[public_slug]=…' -f 'inputs[event_title]=…'
+
+   # poll until status is completed
+   gh api "repos/ernestoho/nomadalingo-app/actions/workflows/ios-preview.yml/runs?branch=<branch>&per_page=1" \
+     --jq '.workflow_runs[0] | {id, status, conclusion, html_url}'
+   ```
+
+6. Fetch the evidence and look at every screenshot, and at the Maestro output
+   on failure, before reporting. The owner can play `preview.mp4` from the
+   run page (`html_url`).
+
+   ```sh
+   gh api repos/ernestoho/nomadalingo-app/actions/runs/<run-id>/artifacts --jq '.artifacts[] | {id, name}'
+   gh api repos/ernestoho/nomadalingo-app/actions/artifacts/<artifact-id>/zip > /tmp/ios-preview.zip
+   unzip -o /tmp/ios-preview.zip -d /tmp/ios-preview
+   ```
 
 Signed-out flows only, so it writes nothing to the live backend. Store
 screenshots are a different job: `ios-capture-v2.yml`, hard stop, because it

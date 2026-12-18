@@ -14,7 +14,9 @@ name: iOS preview (cloud Mac, signed out)
 #
 # Started by the agent (docs/claude-code-cloud.md §4) with the archive URL of a
 # `simulator` build from .eas/workflows/preview.yml:
-#   gh workflow run ios-preview.yml --ref <branch> -f build_url=<url>
+#   gh api -X POST repos/ernestoho/nomadalingo-app/actions/workflows/ios-preview.yml/dispatches \
+#     -f ref=<branch> -f 'inputs[build_url]=<url>'
+# (REST, because cloud sessions block GitHub GraphQL.)
 
 on:
   workflow_dispatch:

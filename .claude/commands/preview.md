@@ -17,9 +17,10 @@ Read `docs/claude-code-cloud.md` §3–§5 first, then:
 4. **iOS device, free path** (§4). Expo connector `workflow_run` on
    `.eas/workflows/preview.yml` for this branch; on failure read
    `workflow_logs`, fix, push, re-run. Take the simulator build's archive URL
-   from `build_info`, then `gh workflow run ios-preview.yml --ref <branch> -f
-build_url=<url>`, `gh run watch`, `gh run download -n ios-preview`, and
-   look at every screenshot yourself.
+   from `build_info`, then dispatch `ios-preview.yml` with `gh api` REST calls
+   (§4 step 5 — `gh workflow run` fails in cloud sessions), poll the run,
+   download the `ios-preview` artifact, and look at every screenshot
+   yourself.
 5. **Live device, only if the Expo plan is paid** (§5). `simulator_start` with
    the `buildId`, drive it with `automation_*`, a `note` on every step, give
    the owner the `dashboardUrl`, stop it when done. On the free plan skip this
