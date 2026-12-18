@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enabledPlugins": {
+    "expo@claude-plugins-official": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npm ci:*)",
+      "Bash(npm run lint:*)",
+      "Bash(npm run lint:css:*)",
+      "Bash(npm run format:*)",
+      "Bash(npm run export:web:*)",
+      "Bash(npm run notify:check:*)",
+      "Bash(npx tsc:*)",
+      "Bash(npx expo-doctor:*)",
+      "Bash(npx expo install --check:*)",
+      "Bash(npx expo start:*)",
+      "Bash(npx expo export:*)",
+      "Bash(node scripts/validate-launch-checklist.mjs:*)",
+      "Bash(node scripts/screenshot-web.mjs:*)",
+      "Bash(node scripts/audit-web-layout.mjs:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git checkout -b:*)",
+      "Bash(git switch -c:*)"
+    ],
+    "ask": [
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:main:*)",
+      "Bash(git push -u origin main:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(eas build --profile production:*)",
+      "Bash(eas build -p ios --profile production:*)",
+      "Bash(eas build -p android --profile production:*)",
+      "Bash(eas submit:*)",
+      "Bash(eas update:*)",
+      "Bash(eas deploy --prod:*)",
+      "Bash(eas env:*)",
+      "Bash(eas secret:*)",
+      "Bash(eas credentials:*)",
+      "Bash(eas metadata:push:*)",
+      "Bash(npx eas-cli submit:*)",
+      "Bash(npx eas-cli update:*)",
+      "Bash(npx eas-cli deploy --prod:*)",
+      "Bash(supabase db push:*)",
+      "Bash(supabase db reset:*)",
+      "Bash(supabase functions deploy:*)",
+      "Bash(supabase secrets:*)",
+      "Bash(npm run notify:send:*)",
+      "Edit(app.json)",
+      "Edit(eas.json)",
+      "Edit(store.config.json)",
+      "Edit(supabase/migrations/**)",
+      "Edit(.github/workflows/**)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Edit(.env)",
+      "Edit(.env.*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/require-approval.mjs\""
+          }
+        ]
+      }
+    ]
+  }
+}

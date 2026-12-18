@@ -1,0 +1,153 @@
+name: iOS preview (cloud Mac, signed out)
+
+# Device preview for agents working without a Mac. Same recipe as
+# ios-capture-v2.yml, which produced the set Apple approved: a free
+# GitHub-hosted macOS runner boots an iOS simulator, installs an EAS
+# *simulator* build (no Apple credentials, no signing, no Xcode on anyone's
+# laptop), drives it with Maestro and takes pixels with simctl.
+#
+# Differences from the capture pipeline, on purpose:
+#   * signed-out flows only — no demo account, no screenshot-login-temp helper,
+#     no writes to the live backend, so it is safe to run on any branch;
+#   * phone screenshots of whatever the flows reach, not store-spec captures;
+#   * one screen recording of the whole run, for the owner to watch.
+#
+# Started by the agent (docs/claude-code-cloud.md §4) with the archive URL of a
+# `simulator` build from .eas/workflows/preview.yml:
+#   gh workflow run ios-preview.yml --ref <branch> -f build_url=<url>
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_url:
+        description: URL of the EAS simulator build (.tar.gz)
+        required: true
+      public_slug:
+        description: Optional public event slug to open signed out
+        required: false
+        default: ''
+      event_title:
+        description: Title expected on that public event page
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUNDLE_ID: com.ernestoho.nomadalingo
+
+jobs:
+  preview:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download and unpack simulator build
+        env:
+          BUILD_URL: ${{ inputs.build_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          curl -fsSL -o build/app.tar.gz "$BUILD_URL"
+          tar -xzf build/app.tar.gz -C build
+          APP=$(find build -maxdepth 1 -name "*.app" -type d | head -1)
+          if [ -z "$APP" ]; then echo "No .app bundle in the artifact"; ls -la build; exit 1; fi
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+
+      - name: Boot an iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          # grep -F on purpose: BSD grep has no \s (see ios-capture-v2.yml).
+          pick() {
+            xcrun simctl list devices available | grep -F "$1 (" | head -1 \
+              | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/'
+          }
+          UDID=""
+          for name in "iPhone 17 Pro Max" "iPhone 16 Pro Max" "iPhone 17 Pro" "iPhone 16 Pro"; do
+            UDID=$(pick "$name" || true)
+            if [ -n "$UDID" ]; then echo "Using simulator: $name"; break; fi
+          done
+          [ -n "$UDID" ] || { xcrun simctl list devices available; exit 1; }
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Install the app
+        run: xcrun simctl install "${{ steps.sim.outputs.udid }}" "$APP_PATH"
+
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Start screen recording
+        run: |
+          nohup xcrun simctl io "${{ steps.sim.outputs.udid }}" recordVideo --codec=h264 --force preview.mp4 \
+            > /tmp/record.log 2>&1 &
+          echo "REC_PID=$!" >> "$GITHUB_ENV"
+          sleep 3
+
+      - name: Run signed-out flows and capture
+        env:
+          PUBLIC_SLUG: ${{ inputs.public_slug }}
+          EVENT_TITLE: ${{ inputs.event_title }}
+        run: |
+          set -uo pipefail
+          UDID="${{ steps.sim.outputs.udid }}"
+          mkdir -p shots
+          FAILURES="${RUNNER_TEMP}/preview-failures"
+          : > "$FAILURES"
+          snap () { sleep 2; xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
+
+          # A failed flow keeps going for evidence, but the run must end red.
+          if maestro test .maestro/v2/smoke.yaml; then snap 01-signed-out
+          else echo "smoke" >> "$FAILURES"; snap 01-signed-out-FAILED; fi
+
+          if [ -n "$PUBLIC_SLUG" ] && [ -n "$EVENT_TITLE" ]; then
+            if maestro test -e PUBLIC_SLUG="$PUBLIC_SLUG" -e EVENT_TITLE="$EVENT_TITLE" \
+                .maestro/v2/public-event.yaml; then snap 02-public-event
+            else echo "public-event" >> "$FAILURES"; snap 02-public-event-FAILED; fi
+          fi
+          ls -la shots
+
+      - name: Stop screen recording
+        if: always()
+        run: |
+          if [ -n "${REC_PID:-}" ]; then
+            kill -INT "$REC_PID" || true
+            for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s preview.mp4 ] && break; sleep 2; done
+          fi
+          ls -lh preview.mp4 || echo "no recording produced"
+
+      - name: Upload preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-preview
+          path: |
+            shots
+            preview.mp4
+            ~/.maestro/tests
+          if-no-files-found: warn
+
+      - name: Fail the run if any flow failed
+        if: always()
+        run: |
+          FAILURES="${RUNNER_TEMP}/preview-failures"
+          if [ -s "$FAILURES" ]; then
+            echo "::error::Failed flows: $(tr '\n' ' ' < "$FAILURES")— see the artifact"
+            exit 1
+          fi
+          echo "All preview flows passed."
