@@ -69,3 +69,4 @@ preview/
 
 # Local web export used for the commerce preview
 /dist-commerce/
+.yarn/install-state.gz
