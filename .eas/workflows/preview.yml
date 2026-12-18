@@ -1,0 +1,38 @@
+# Cloud preview — see the app on a real iOS Simulator with no Mac.
+#
+# Runs entirely on Expo's servers:
+#   1. builds the `simulator` profile (no Apple credentials, no signing),
+#   2. deploys the web build to a non-production Expo Hosting alias.
+#
+# The device test then runs on a free GitHub macOS runner:
+# .github/workflows/ios-preview.yml installs this build on a simulator, runs
+# the signed-out Maestro flows, and uploads screenshots and a recording.
+# (Expo's own `maestro` job and cloud simulators need a paid Expo plan; see
+# docs/claude-code-cloud.md §5 for that path.)
+#
+# No trigger on purpose: it runs only when started, from a branch, so it never
+# fires on main or costs build credit by surprise.
+#   Agent:  Expo connector → workflow_run with this file and the branch ref
+#   CLI:    npx eas-cli workflow:run .eas/workflows/preview.yml
+#
+# It reads the live backend (the simulator profile uses the production EAS
+# environment, same as the capture pipeline) but only signed-out, read-only
+# screens. Nothing here builds for the stores, submits, or touches the
+# production web alias. Store screenshots still come from
+# .github/workflows/ios-capture-v2.yml.
+name: Cloud preview
+
+jobs:
+  build_ios_simulator:
+    name: iOS simulator build
+    type: build
+    params:
+      platform: ios
+      profile: simulator
+
+  web_preview:
+    name: Web preview (non-production alias)
+    type: deploy
+    params:
+      alias: preview
+      prod: false

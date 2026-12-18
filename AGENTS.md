@@ -47,6 +47,7 @@ change monthly.
 | Anything Google Play | `docs/google-play-submission.md` |
 | A QA pass or "is it ready?" | `docs/quality-assurance-checklist.md` |
 | Previewing or driving the app (Maestro, Viewer, UI flows) | `docs/maestro-preview.md` |
+| Working in a Claude Code cloud session (no Mac, cloud preview) | `docs/claude-code-cloud.md` |
 | Preparing a release or submission | `docs/app-store-submission.md` + requirements refresh |
 | A rejection or review question | `docs/app-launch-playbook.md` phase 11 |
 | Why a decision was made | `docs/lessons-learned.md` |
@@ -173,6 +174,10 @@ playbook in the same commit as the fix.
 | --- | --- |
 | `/new-app <idea>` | Start the full factory workflow for a new app |
 | `/launch-status` | Report phases, gates, blockers from the launch checklist |
+| `/preview [screen]` | Show the branch on a cloud iOS simulator and the web, with screenshots (Claude Code) |
+
+OpenCode reads these from `.opencode/`, Claude Code from `.claude/`. Keep the
+two copies in step when one changes.
 
 ---
 
